@@ -12,10 +12,15 @@ endif()
 if(NOT WIN32)
     message(FATAL_ERROR "ViseTweaks currently supports Windows only.")
 endif()
+enable_language(RC)
 
 set(VISE_TWEAKS_RELEASE_DIR "${CMAKE_BINARY_DIR}/dist/ViseTweaks-${PROJECT_VERSION}")
 set(VISE_TWEAKS_RELEASE_ARCHIVE "${CMAKE_BINARY_DIR}/dist/ViseTweaks-${PROJECT_VERSION}.zip")
 configure_file(src/version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/version.hpp" @ONLY)
+file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" VISE_TWEAKS_LICENSE_PATH)
+configure_file(src/license.rc.in "${CMAKE_CURRENT_BINARY_DIR}/generated/license.rc" @ONLY)
+set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/license.rc" APPEND PROPERTY
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
 
 set(VISE_TWEAKS_COMMON
     src/config.cpp
@@ -31,7 +36,7 @@ add_library(ViseTweaks MODULE
     src/plugin.cpp ${VISE_TWEAKS_COMMON}
     src/game_quit.cpp src/input_module.cpp src/game_window.cpp
     src/controller_cursor.cpp src/controller_state.cpp src/runner_gamepad.cpp
-    src/pause_save_bridge.cpp src/config_path.cpp)
+    src/pause_save_bridge.cpp src/config_path.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/license.rc")
 target_include_directories(ViseTweaks PRIVATE "${VISE_SDK_INCLUDE_DIR}" src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(ViseTweaks PRIVATE cxx_std_20)
 target_compile_definitions(ViseTweaks PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -46,8 +51,7 @@ add_custom_command(OUTPUT "${VISE_TWEAKS_RELEASE_ARCHIVE}"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${VISE_TWEAKS_RELEASE_DIR}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:ViseTweaks> "${VISE_TWEAKS_RELEASE_DIR}/ViseTweaks.asi"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/ViseTweaks.ini" "${VISE_TWEAKS_RELEASE_DIR}/ViseTweaks.ini"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${VISE_TWEAKS_RELEASE_DIR}/LICENSE"
-    COMMAND ${CMAKE_COMMAND} -E rm -f "${VISE_TWEAKS_RELEASE_DIR}/README.md"
+    COMMAND ${CMAKE_COMMAND} -E rm -f "${VISE_TWEAKS_RELEASE_DIR}/LICENSE" "${VISE_TWEAKS_RELEASE_DIR}/README.md"
             "${VISE_TWEAKS_RELEASE_DIR}/DEVELOPMENT.md" "${VISE_TWEAKS_RELEASE_DIR}/CHANGELOG.md"
     COMMAND ${CMAKE_COMMAND} -E rm -f "${VISE_TWEAKS_RELEASE_ARCHIVE}"
     COMMAND ${CMAKE_COMMAND} -E tar cf "${VISE_TWEAKS_RELEASE_ARCHIVE}" --format=zip "ViseTweaks-${PROJECT_VERSION}"
@@ -64,6 +68,12 @@ target_compile_definitions(vise-tweaks-tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMA
 target_link_libraries(vise-tweaks-tests PRIVATE shell32)
 set_target_properties(vise-tweaks-tests PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded")
 add_test(NAME vise-tweaks COMMAND vise-tweaks-tests)
+add_test(NAME vise-tweaks-release COMMAND ${CMAKE_COMMAND}
+    "-DARCHIVE=${VISE_TWEAKS_RELEASE_ARCHIVE}"
+    "-DPLUGIN=$<TARGET_FILE:ViseTweaks>"
+    "-DLICENSE=${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+    "-DVERSION=${PROJECT_VERSION}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_release.cmake")
 
 if(MSVC)
     target_compile_options(ViseTweaks PRIVATE /W4 /WX /permissive-)

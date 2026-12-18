@@ -15,7 +15,7 @@ ctest --test-dir build --output-on-failure
 The `project(ViseTweaks VERSION ...)` in `CMakeLists.txt` is the version and plugin-name source. `VISE_TWEAKS_AUTHOR` supplies the case-sensitive author (`SuperEpicFuntime`). These values are passed to VISE's `vise_plugin_info_v1`; the plugin reports ABI 1.5. Update `CHANGELOG.md` when changing the version. Each build writes:
 
 - `build/dist/ViseTweaks.asi` and `ViseTweaks.ini`: convenient unversioned development output.
-- `build/dist/ViseTweaks-<version>/`: plugin, INI, and license; documentation remains in the repository.
+- `build/dist/ViseTweaks-<version>/`: plugin and INI only. The MIT notice is embedded in the plugin binary; documentation and the license file remain in the repository.
 - `build/dist/ViseTweaks-<version>.zip`: release archive containing that folder.
 
 The plugin filename stays `ViseTweaks.asi` inside the release folder so the INI remains `ViseTweaks.ini`. Building does not install anything in the game. The automated suite uses a fake VISE host and temporary save directories; it does not replace in-game verification.

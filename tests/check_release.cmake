@@ -1,0 +1,26 @@
+if(NOT EXISTS "${ARCHIVE}" OR NOT EXISTS "${PLUGIN}" OR NOT EXISTS "${LICENSE}")
+    message(FATAL_ERROR "The release archive, plugin, or license is missing")
+endif()
+
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar tf "${ARCHIVE}"
+    OUTPUT_VARIABLE entries RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "Could not read the release archive")
+endif()
+string(REPLACE "\r\n" "\n" entries "${entries}")
+string(REPLACE "\n" ";" entries "${entries}")
+list(FILTER entries EXCLUDE REGEX "^$")
+list(SORT entries)
+set(expected "ViseTweaks-${VERSION}/" "ViseTweaks-${VERSION}/ViseTweaks.asi"
+             "ViseTweaks-${VERSION}/ViseTweaks.ini")
+list(SORT expected)
+if(NOT "${entries}" STREQUAL "${expected}")
+    message(FATAL_ERROR "Unexpected release archive contents: ${entries}")
+endif()
+
+file(READ "${LICENSE}" license HEX)
+file(READ "${PLUGIN}" plugin HEX)
+string(FIND "${plugin}" "${license}" license_offset)
+if(license_offset EQUAL -1)
+    message(FATAL_ERROR "The MIT license is not embedded in ViseTweaks.asi")
+endif()

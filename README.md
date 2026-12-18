@@ -23,7 +23,7 @@ The main workflow has been verified in-game, including native menu order and con
 3. Disable other mods that register a conflicting Quit row or handle the same startup/cursor features.
 4. Restart the game after installing or editing the INI.
 
-The INI is generated beside the plugin if missing. Release archives contain the plugin, INI, and license; documentation remains in the repository. See [CHANGELOG.md](CHANGELOG.md) for version history.
+The INI is generated beside the plugin if missing. Release archives contain only the plugin and INI; documentation and the license remain in the repository, and the MIT notice is also embedded in the plugin binary. See [CHANGELOG.md](CHANGELOG.md) for version history.
 
 ## Configuration
 
