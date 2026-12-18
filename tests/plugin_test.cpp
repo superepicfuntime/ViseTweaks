@@ -269,9 +269,19 @@ int main() {
     fake.hooks = true;
     REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
     fake.tick(nullptr, 0.1);
-    REQUIRE(fake.hook_targets == std::vector<uint64_t>({0x40786e0, 0x230b790, 0x230b540}));
-    REQUIRE(fake.last_log == "ViseTweaks: standalone pause-menu identity and focus hooks installed");
+    REQUIRE(fake.hook_targets == std::vector<uint64_t>({0x40786e0, 0x230b790, 0x230b540, 0x593240}));
+    REQUIRE(fake.last_log == "ViseTweaks: standalone pause-menu identity, focus and ordering hooks installed");
     vise_plugin_shutdown(&host);
+    vt::pause_order::Order order;
+    int quit = 0, other = 0, save = 0, radio = 0;
+    vt::pause_order::Row rows[] = {{&quit, "Quit"}, {&other, "Other"}, {&save, "Save and Quit"}, {&radio, "Radio"}};
+    order.sort(rows, 4);
+    REQUIRE(rows[0].widget == &other && rows[1].widget == &radio &&
+            rows[2].widget == &save && rows[3].widget == &quit);
+    REQUIRE(order.add("Quit") && order.add("Radio") && order.add("Quit"));
+    order.sort(rows, 4);
+    REQUIRE(rows[0].widget == &quit && rows[1].widget == &radio &&
+            rows[2].widget == &other && rows[3].widget == &save);
     fake = {};
     fake.ordering = false;
     fake.native_save = true;

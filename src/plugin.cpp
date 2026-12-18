@@ -21,6 +21,7 @@ void VISE_CALL on_hud(void*, const vise_draw_api_v1* draw) {
     vt::desktop::check_timeout();
     vt::input::tick();
     vt::save_quit::hud();
+    vt::pause_compat::hud();
     vt::notice::draw(draw);
 }
 }

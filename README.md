@@ -54,3 +54,17 @@ verification.
 Build this branch against the upstream `sdk/include` directory (ABI 1.8).
 It also recognizes the fork's optional ordering capability when available;
 when it is absent, ViseTweaks registers Save and Quit before Quit itself.
+
+To order native mod rows on base VISE, create `ViseTweaks-pause-order.ini`
+beside the plugin. Put one label per line (or use comma-separated labels):
+
+```ini
+[pause_order]
+Quit
+Save and Quit
+```
+
+Listed labels appear first in that order. Unlisted third-party rows keep their
+registration order; unlisted ViseTweaks rows default to the end, with Save and
+Quit before Quit. Ordering is applied to the native widget list after attach;
+the host's stock rows stay in place.

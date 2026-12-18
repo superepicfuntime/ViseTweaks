@@ -14,6 +14,7 @@ set(VISE_TWEAKS_COMMON
     src/status_notice.cpp
     src/pause_menu.cpp
     src/pause_compatibility.cpp
+    src/pause_order.cpp
     src/save_and_quit.cpp
     src/save_natives.cpp
     src/save_progress.cpp

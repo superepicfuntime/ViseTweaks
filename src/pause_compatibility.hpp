@@ -12,5 +12,6 @@ struct Focus {
 bool clone_name(char* buffer, std::size_t size, uint32_t sequence) noexcept;
 void start() noexcept;
 void tick() noexcept;
+void hud() noexcept;
 void stop() noexcept;
 }
