@@ -9,12 +9,29 @@ namespace {
 vise_handle_t quit_handle, save_handle;
 bool warned_unavailable, warned_registration;
 double retry_seconds;
-vise_status_t add_row(const char* label, vise_pause_select_fn callback, vise_handle_t* out, int32_t order) {
+vise_status_t add_row(const char* label, vise_pause_select_fn callback, vise_handle_t* out,
+                      int32_t order, config::Icon icon) {
     vise_pause_entry_desc_v1 desc{sizeof(desc), 0, vise::view(label), callback, nullptr, nullptr};
 #if VISE_ABI_MINOR >= 9
     int32_t ordered = 0;
     const auto status = shared::host()->query_capability(shared::host()->ctx, vise::view("pause_menu_order"), &ordered);
-    if (status != VISE_OK) return status;
+    if (status != VISE_OK && status != VISE_ERR_NOT_SUPPORTED && status != VISE_ERR_NOT_FOUND) return status;
+    if (status != VISE_OK) ordered = 0;
+#if VISE_ABI_MINOR >= 10
+    int32_t icons = 0;
+    const auto icon_status = shared::host()->query_capability(shared::host()->ctx, vise::view("pause_menu_icon"), &icons);
+    if (icon_status != VISE_OK && icon_status != VISE_ERR_NOT_SUPPORTED && icon_status != VISE_ERR_NOT_FOUND) return icon_status;
+    if (icon_status != VISE_OK) icons = 0;
+    if (icons && icon != config::Icon::Default) {
+        vise_pause_entry_icon_desc_v1 extended{};
+        extended.ordered.entry = desc;
+        extended.ordered.entry.size = sizeof(extended);
+        extended.ordered.entry.flags = VISE_PAUSE_ENTRY_ICON | (ordered ? VISE_PAUSE_ENTRY_ORDERED : 0u);
+        extended.ordered.order = ordered ? order : 0;
+        extended.icon = static_cast<uint32_t>(icon);
+        return shared::host()->register_pause_entry(shared::host()->ctx, &extended.ordered.entry, out);
+    }
+#endif
     if (ordered) {
         vise_pause_entry_ordered_desc_v1 extended{};
         extended.entry = desc;
@@ -43,11 +60,11 @@ void register_rows() {
     warned_unavailable = false;
     if (settings.save_and_quit && !save_handle.id)
         status = add_row("Save and Quit", save_quit::on_save, &save_handle,
-                         (std::numeric_limits<int32_t>::max)() - 1);
+                         (std::numeric_limits<int32_t>::max)() - 1, settings.save_icon);
     const auto save_status = status;
     if (settings.quit && !quit_handle.id)
         status = add_row("Quit", save_quit::on_quit, &quit_handle,
-                         (std::numeric_limits<int32_t>::max)());
+                         (std::numeric_limits<int32_t>::max)(), settings.quit_icon);
     if (save_status != VISE_OK) status = save_status;
     if (status != VISE_OK) {
         if (!warned_registration)

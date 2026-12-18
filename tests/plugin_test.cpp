@@ -17,6 +17,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -36,6 +37,7 @@ struct Fake {
     vise_pause_select_fn save{};
     bool pause_available = true;
     bool ordering = true;
+    bool icons = true;
     bool fail_save = false;
     bool fail_hud = false;
     int quit_calls = 0;
@@ -56,12 +58,22 @@ struct Fake {
     int box_count = 0;
     std::string last_log, drawn;
     std::vector<std::string> labels;
+    uint32_t quit_icon = 0, save_icon = 0;
 } fake;
 
 std::filesystem::path config_file;
 void write_config(const std::string& options) {
     std::ofstream file(config_file, std::ios::binary | std::ios::trunc);
     file << "[ViseTweaks]\n" << options;
+}
+std::string read_file(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+std::string normalized(std::string text) {
+    std::string out;
+    for (char c : text) if (c != '\r') out += c;
+    return out;
 }
 
 void VISE_CALL log(void*, vise_log_level_t, vise_str_view_t message) {
@@ -79,8 +91,12 @@ vise_status_t VISE_CALL native(void*, uint64_t hash, vise_native_ctx_v1* call) {
 }
 vise_status_t VISE_CALL capability(void*, vise_str_view_t name, int32_t* present) {
     const auto value = vise::view(name);
+    if ((value == "pause_menu_order" && !fake.ordering) ||
+        (value == "pause_menu_icon" && !fake.icons))
+        return VISE_ERR_NOT_SUPPORTED;
     *present = (value == "pause_menu" && fake.pause_available) ||
-               (value == "pause_menu_order" && fake.ordering);
+               (value == "pause_menu_order" && fake.ordering) ||
+               (value == "pause_menu_icon" && fake.icons);
     return VISE_OK;
 }
 vise_status_t VISE_CALL register_tick(void*, vise_tick_fn fn, void*, vise_handle_t* out) {
@@ -98,22 +114,32 @@ vise_status_t VISE_CALL register_hud(void*, vise_hud_fn fn, void*, vise_handle_t
 vise_status_t VISE_CALL unregister_hud(void*, vise_handle_t) { return fake.unregister_status; }
 vise_status_t VISE_CALL add(void*, const vise_pause_entry_desc_v1* desc, vise_handle_t* out) {
     const auto label = vise::view(desc->label);
-    if (fake.ordering && (desc->flags != VISE_PAUSE_ENTRY_ORDERED ||
-                          desc->size != sizeof(vise_pause_entry_ordered_desc_v1)))
+    const auto expected_icon = label == "Quit" ? vt::config::current().quit_icon :
+                                                 vt::config::current().save_icon;
+    const bool with_icon = fake.icons && expected_icon != vt::config::Icon::Default;
+    if (with_icon && (desc->flags != (VISE_PAUSE_ENTRY_ICON | (fake.ordering ? VISE_PAUSE_ENTRY_ORDERED : 0u)) ||
+                      desc->size != sizeof(vise_pause_entry_icon_desc_v1)))
         return VISE_ERR_INVALID_ARG;
-    if (fake.ordering) {
+    if (!with_icon && fake.ordering && (desc->flags != VISE_PAUSE_ENTRY_ORDERED ||
+                                        desc->size != sizeof(vise_pause_entry_ordered_desc_v1)))
+        return VISE_ERR_INVALID_ARG;
+    if (desc->flags & VISE_PAUSE_ENTRY_ORDERED) {
         const auto order = reinterpret_cast<const vise_pause_entry_ordered_desc_v1*>(desc)->order;
         if (order != (label == "Save and Quit" ? (std::numeric_limits<int32_t>::max)() - 1 :
                                                   (std::numeric_limits<int32_t>::max)()))
             return VISE_ERR_INVALID_ARG;
     }
-    if (!fake.ordering && desc->flags) return VISE_ERR_INVALID_ARG;
+    if (!fake.ordering && !with_icon && desc->flags) return VISE_ERR_INVALID_ARG;
+    const auto icon = with_icon ? reinterpret_cast<const vise_pause_entry_icon_desc_v1*>(desc)->icon : 0u;
+    if (with_icon && icon != static_cast<uint32_t>(expected_icon)) return VISE_ERR_INVALID_ARG;
     fake.labels.emplace_back(label);
     if (label == "Quit") {
+        fake.quit_icon = icon;
         fake.quit = desc->on_select;
         *out = {3, 1};
     } else if (label == "Save and Quit") {
         if (fake.fail_save) return VISE_ERR_UNAVAILABLE;
+        fake.save_icon = icon;
         fake.save = desc->on_select;
         *out = {4, 1};
     } else {
@@ -206,22 +232,64 @@ int main() {
             vt::config::current().controller_cursor && vt::config::current().saving_prompt &&
             vt::config::current().block_input && vt::config::current().pause_save &&
             vt::config::current().save_directory.empty());
+    REQUIRE(vt::config::current().quit_icon == vt::config::Icon::Quit &&
+            vt::config::current().save_icon == vt::config::Icon::Game);
+    const auto template_path = std::filesystem::path(__FILE__).parent_path().parent_path() / L"ViseTweaks.ini";
+    REQUIRE(normalized(read_file(config_file)) == normalized(read_file(template_path)));
     REQUIRE(vt::config::load(config_file));
+    const std::string legacy = "[ViseTweaks]\nQuit=false\nSaveAndQuit=0\nQuitIcon=help\nStartupSkip=off\n"
+                               "SaveDirectory=\"../old saves\"\nFutureOption=keep\n";
+    { std::ofstream file(config_file, std::ios::binary | std::ios::trunc); file << legacy; }
+    REQUIRE(!vt::config::load(config_file));
+    REQUIRE(!vt::config::current().quit && !vt::config::current().save_and_quit &&
+            !vt::config::current().startup_skip);
+    REQUIRE(vt::config::current().quit_icon == vt::config::Icon::Help &&
+            vt::config::current().save_icon == vt::config::Icon::Game);
+    REQUIRE(vt::config::current().save_directory == config_dir.parent_path() / L"old saves");
+    const auto upgraded = read_file(config_file);
+    REQUIRE(upgraded.find("[PauseMenu]") != std::string::npos);
+    REQUIRE(upgraded.find("[Startup]") != std::string::npos);
+    REQUIRE(upgraded.find("ConfigVersion=1") != std::string::npos);
+    REQUIRE(upgraded.find("Quit=false") != std::string::npos);
+    REQUIRE(upgraded.find("SaveAndQuit=0") != std::string::npos);
+    REQUIRE(upgraded.find("SaveDirectory=\"../old saves\"") != std::string::npos);
+    REQUIRE(upgraded.find("[Unrecognized]") != std::string::npos);
+    REQUIRE(upgraded.find("FutureOption=keep") != std::string::npos);
+    REQUIRE(read_file(config_dir / L"ViseTweaks.ini.v0.bak") == legacy);
+    REQUIRE(vt::config::load(config_file));
+    REQUIRE(read_file(config_file) == upgraded);
+    { std::ofstream file(config_file, std::ios::binary | std::ios::trunc);
+      file << "[OldCategory]\nQuit=false\nSaveAndQuit=true\n"; }
+    REQUIRE(!vt::config::load(config_file));
+    REQUIRE(!vt::config::current().quit && vt::config::current().save_and_quit);
+    REQUIRE(read_file(config_file).find("[PauseMenu]") != std::string::npos);
+    const std::string future = "[ViseTweaks]\nConfigVersion=99\n[PauseMenu]\nQuit=false\nFutureOption=keep\n";
+    { std::ofstream file(config_file, std::ios::binary | std::ios::trunc); file << future; }
+    REQUIRE(!vt::config::load(config_file));
+    REQUIRE(!vt::config::current().quit);
+    REQUIRE(read_file(config_file) == future);
     write_config("Quit=false\nStartupSkip=off\nControllerCursor=no\nSavingPrompt=0\n"
-                 "BlockInputWhileSaving=false\nPauseSave=0\nSaveDirectory=\"folder ; # name\" ; comment\n");
+                 "BlockInputWhileSaving=false\nPauseSave=0\nQuitIcon=help\nSaveAndQuitIcon=photo\n"
+                 "SaveDirectory=\"folder ; # name\" ; comment\n");
     REQUIRE(vt::config::load(config_file));
     REQUIRE(!vt::config::current().quit && !vt::config::current().startup_skip &&
             !vt::config::current().controller_cursor && !vt::config::current().saving_prompt &&
             !vt::config::current().block_input && !vt::config::current().pause_save);
+    REQUIRE(vt::config::current().quit_icon == vt::config::Icon::Help &&
+            vt::config::current().save_icon == vt::config::Icon::Photo);
     REQUIRE(vt::config::current().save_directory == config_dir / L"folder ; # name");
     write_config("Quit=invalid\nSaveAndQuit=false\n");
     REQUIRE(!vt::config::load(config_file));
     REQUIRE(vt::config::current().quit && !vt::config::current().save_and_quit);
+    write_config("QuitIcon=unknown\nSaveAndQuitIcon=offers\n");
+    REQUIRE(!vt::config::load(config_file));
+    REQUIRE(vt::config::current().quit_icon == vt::config::Icon::Quit &&
+            vt::config::current().save_icon == vt::config::Icon::Store);
     write_config("SaveDirectory=Z:\\ViseTweaks-does-not-exist\n");
     vise_host_api_v1 host{};
     host.size = sizeof(host);
     host.abi_major = 1;
-    host.abi_minor = 9;
+    host.abi_minor = 10;
     host.log = log;
     host.query_capability = capability;
     host.register_tick = register_tick;
@@ -257,6 +325,7 @@ int main() {
     fake.fail_save = false;
     fake.tick(nullptr, 2.1);
     REQUIRE(fake.save);
+    REQUIRE(fake.quit_icon == VISE_PAUSE_ICON_QUIT && fake.save_icon == VISE_PAUSE_ICON_GAME);
 
     vise_draw_api_v1 draw{};
     draw.size = sizeof(draw);
@@ -544,6 +613,20 @@ int main() {
     REQUIRE(fake.back_calls == 1 && !fake.blocked);
     fake.hud(nullptr, &draw);
     REQUIRE(fake.drawn.empty());
+    vise_plugin_shutdown(&host);
+    fake = {};
+    fake.icons = false;
+    write_config("QuitIcon=quit\nSaveAndQuitIcon=game\n");
+    REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
+    fake.tick(nullptr, 0.1);
+    REQUIRE(fake.quit && fake.save && fake.quit_icon == 0 && fake.save_icon == 0);
+    vise_plugin_shutdown(&host);
+    fake = {};
+    fake.ordering = false;
+    write_config("QuitIcon=help\nSaveAndQuitIcon=default\n");
+    REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
+    fake.tick(nullptr, 0.1);
+    REQUIRE(fake.quit && fake.save && fake.quit_icon == VISE_PAUSE_ICON_HELP && fake.save_icon == 0);
     vise_plugin_shutdown(&host);
     std::filesystem::remove_all(config_dir);
     std::puts("PASS VISE lifecycle, native rows, safe save failure and quit");

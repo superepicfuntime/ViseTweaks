@@ -10,10 +10,11 @@ ViseTweaks adds useful options to the game's native pause menu and improves star
 
 - **Quit** closes the game without confirmation. Unsaved progress can be lost.
 - **Save and Quit** shows a centered saving prompt, blocks controller and keyboard input while saving, and keeps the prompt and lock active until the game closes. It only requests closure after verifying the save; if saving or closing fails, input is restored and a message explains what happened.
+- **Pause-menu icons** gives Quit and Save and Quit configurable stock icons; they default to Quit and Game.
 - **Startup skip** skips the title screen while the game is focused. It waits 0.1 seconds, retries every 0.5 seconds, and does not run in the background. Shift is a fallback when controller input is unavailable.
 - **Controller cursor** hides the pointer when using a controller and restores it when using a keyboard or mouse.
 
-The main workflow has been verified in-game, including native menu order and controller navigation, saving and persistence, and the prompt and input lock through shutdown. Save-verification and close-request failure paths are covered by automated tests but have not been exercised in-game. The mod's messages are currently English-only.
+The main workflow has been verified in-game, including native menu order and controller navigation, saving and persistence, the prompt and input lock through shutdown, and the default Quit and Game icons. Save-verification and close-request failure paths are covered by automated tests but have not been exercised in-game. The mod's messages are currently English-only.
 
 ## Installation
 
@@ -22,16 +23,20 @@ The main workflow has been verified in-game, including native menu order and con
 3. Disable other mods that register a conflicting Quit row or handle the same startup/cursor features.
 4. Restart the game after installing or editing the INI.
 
-The INI is generated beside the plugin if missing. Release archives contain the plugin, INI, documentation, and license; see [CHANGELOG.md](CHANGELOG.md) for version history.
+The INI is generated beside the plugin if missing. Release archives contain the plugin, INI, and license; documentation remains in the repository. See [CHANGELOG.md](CHANGELOG.md) for version history.
 
 ## Configuration
 
-All features default to enabled. To disable one, set its value to `false` in `ViseTweaks.ini`. Missing keys use defaults; invalid values are logged and ignored. Boolean values accept `true`/`false`, `1`/`0`, `yes`/`no`, and `on`/`off` (case-insensitive).
+All features default to enabled. To disable one, set its value to `false` in `ViseTweaks.ini`. Boolean values accept `true`/`false`, `1`/`0`, `yes`/`no`, and `on`/`off` (case-insensitive). Options are grouped under `[PauseMenu]`, `[Startup]`, `[Input]`, `[Saving]`, and `[Advanced]`.
+
+Older INIs are upgraded automatically: existing values are preserved, missing options are added with defaults, and the file is reorganized into the current categories. The previous file is backed up as `ViseTweaks.ini.v0.bak` before the first upgrade. Unknown values are kept in `[Unrecognized]` for reference; invalid known values are logged and fall back to defaults. Do not edit `ConfigVersion` in `[ViseTweaks]`.
 
 | Key | Default | Effect |
 | --- | --- | --- |
 | `Quit` | `true` | Adds the native Quit row. |
 | `SaveAndQuit` | `true` | Adds Save and Quit. It can be disabled independently of Quit. |
+| `QuitIcon` | `quit` | Stock icon for Quit. Options: `default`, `settings`, `map`, `game`, `store`, `help`, `photo`, `quit`. |
+| `SaveAndQuitIcon` | `game` | Stock icon for Save and Quit; accepts the same options. Older VISE cores keep the cloned Settings icon. |
 | `StartupSkip` | `true` | Skips the focused title screen. |
 | `StartupKeyboardFallback` | `true` | Allows Shift when controller input is unavailable. Requires `StartupSkip`. |
 | `ControllerCursor` | `true` | Hides/restores the cursor for controller and keyboard/mouse input. |

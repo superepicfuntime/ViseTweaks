@@ -15,7 +15,7 @@ ctest --test-dir build --output-on-failure
 The `project(ViseTweaks VERSION ...)` in `CMakeLists.txt` is the version and plugin-name source. `VISE_TWEAKS_AUTHOR` supplies the case-sensitive author (`SuperEpicFuntime`). These values are passed to VISE's `vise_plugin_info_v1`; the plugin reports ABI 1.5. Update `CHANGELOG.md` when changing the version. Each build writes:
 
 - `build/dist/ViseTweaks.asi` and `ViseTweaks.ini`: convenient unversioned development output.
-- `build/dist/ViseTweaks-<version>/`: plugin, INI, documentation, and license.
+- `build/dist/ViseTweaks-<version>/`: plugin, INI, and license; documentation remains in the repository.
 - `build/dist/ViseTweaks-<version>.zip`: release archive containing that folder.
 
 The plugin filename stays `ViseTweaks.asi` inside the release folder so the INI remains `ViseTweaks.ini`. Building does not install anything in the game. The automated suite uses a fake VISE host and temporary save directories; it does not replace in-game verification.
@@ -40,7 +40,8 @@ The plugin filename stays `ViseTweaks.asi` inside the release folder so the INI 
 - Save and Quit requires both a game-side save signal (busy state or a submission counter change) and an observable stable change to the runner's story-save files. Neither alone is sufficient.
 - The gamepad hook is specific to `vodka.exe`. It requires a unique 25-entry runner input-table signature, restores patched slots on shutdown, and pins the module only if an active detour outlives shutdown.
 - The close request is posted to the game window. The 10-second process watchdog can only run from a VISE HUD callback; it cannot run if rendering has stopped.
-- The INI is loaded at plugin startup. Missing keys default to enabled behavior; an empty `SaveDirectory` uses automatic discovery. Relative save paths resolve beside the INI.
+- The INI is loaded at plugin startup. Legacy unversioned files are upgraded to `ConfigVersion=1`: known values and relative save paths are preserved, missing options are added, and the prior file is backed up as `ViseTweaks.ini.v0.bak`. Unknown values are retained under `[Unrecognized]`; a newer configuration version is never overwritten. An empty `SaveDirectory` uses automatic discovery.
 - The plugin requires VISE ABI 1.5, native pause rows, and the HUD/status surface. When ABI 1.9's optional `pause_menu_order` capability is present, Save and Quit appears before Quit, after default-priority mod rows. Older cores still register native rows without that optional ordering.
+- ABI 1.10 adds optional `pause_menu_icon`; ViseTweaks falls back to the cloned Settings icon when the host does not expose it. The native image widget uses texture set `0xF12C8D5E71C5119B` and separate normal/focus texture hashes.
 - Keep real save files out of tests. The suite uses temporary story-save directories and verifies read-only behavior there.
 - Keep native pause-menu rows and controller navigation; do not replace them with an overlay or keyboard-only implementation. Add focused tests to `tests/plugin_test.cpp` and keep MSVC `/W4 /WX` clean.
