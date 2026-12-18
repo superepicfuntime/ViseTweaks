@@ -1,0 +1,78 @@
+#include "pause_menu.hpp"
+#include "save_and_quit.hpp"
+#include "shared.hpp"
+#include <limits>
+
+namespace vt::pause_menu {
+namespace {
+vise_handle_t quit_handle, save_handle;
+bool warned_unavailable, warned_registration;
+double retry_seconds;
+vise_status_t add_row(const char* label, vise_pause_select_fn callback, vise_handle_t* out, int32_t order) {
+    vise_pause_entry_desc_v1 desc{sizeof(desc), 0, vise::view(label), callback, nullptr, nullptr};
+#if VISE_ABI_MINOR >= 9
+    int32_t ordered = 0;
+    const auto status = shared::host()->query_capability(shared::host()->ctx, vise::view("pause_menu_order"), &ordered);
+    if (status != VISE_OK) return status;
+    if (ordered) {
+        vise_pause_entry_ordered_desc_v1 extended{};
+        extended.entry = desc;
+        extended.entry.size = sizeof(extended);
+        extended.entry.flags = VISE_PAUSE_ENTRY_ORDERED;
+        extended.order = order;
+        return shared::host()->register_pause_entry(shared::host()->ctx, &extended.entry, out);
+    }
+#endif
+    return shared::host()->register_pause_entry(shared::host()->ctx, &desc, out);
+}
+
+void register_rows() {
+    if (quit_handle.id && save_handle.id) return;
+    if (retry_seconds > 0) return;
+    retry_seconds = 2.0;
+    int32_t available = 0;
+    auto status = shared::host()->query_capability(shared::host()->ctx, vise::view("pause_menu"), &available);
+    if (status != VISE_OK || !available) {
+        if (!warned_unavailable)
+            shared::log(VISE_LOG_WARN, "ViseTweaks: native pause menu is not available yet");
+        warned_unavailable = true;
+        return;
+    }
+    warned_unavailable = false;
+    if (!save_handle.id) status = add_row("Save and Quit", save_quit::on_save, &save_handle,
+                                          (std::numeric_limits<int32_t>::max)() - 1);
+    const auto save_status = status;
+    if (!quit_handle.id) status = add_row("Quit", save_quit::on_quit, &quit_handle,
+                                          (std::numeric_limits<int32_t>::max)());
+    if (save_status != VISE_OK) status = save_status;
+    if (status != VISE_OK) {
+        if (!warned_registration)
+            shared::log(VISE_LOG_ERROR, "ViseTweaks: could not register both pause-menu rows");
+        warned_registration = true;
+        return;
+    }
+    warned_registration = false;
+    shared::log(VISE_LOG_INFO, "ViseTweaks: pause-menu rows registered");
+}
+}
+void reset() noexcept {
+    quit_handle = {};
+    save_handle = {};
+    retry_seconds = 0;
+    warned_unavailable = warned_registration = false;
+}
+void tick(double dt) noexcept {
+    if (dt > 0 && retry_seconds > 0) retry_seconds -= dt;
+    register_rows();
+}
+void stop() noexcept {
+    const auto* host = shared::host();
+    if (quit_handle.id)
+        shared::report_unregister(host->unregister_pause_entry(host->ctx, quit_handle),
+                                  "ViseTweaks: could not remove Quit row");
+    if (save_handle.id)
+        shared::report_unregister(host->unregister_pause_entry(host->ctx, save_handle),
+                                  "ViseTweaks: could not remove Save and Quit row");
+    reset();
+}
+}
