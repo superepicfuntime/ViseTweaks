@@ -5,8 +5,7 @@ enum class State { Idle, Queued, Saving, Complete, Failed };
 struct Progress {
     State state = State::Idle;
     int64_t started = 0, changed_at = 0, last_poll = 0;
-    bool saw_busy = false, saw_submission = false, request_sent = false, manual_attempted = false;
-    int last_status = -1;
+    bool saw_busy = false, saw_submission = false;
     uint64_t baseline = 0;
     bool select(int64_t now) noexcept;
     void reset() noexcept;

@@ -1,4 +1,5 @@
 #include "save_and_quit.hpp"
+#include "config.hpp"
 #include "game_quit.hpp"
 #include "input_module.hpp"
 #include "pause_save_bridge.hpp"
@@ -13,24 +14,40 @@
 namespace vt::save_quit {
 namespace {
 using namespace vt;
-std::atomic<bool> quitting, save_selected, save_active;
+std::atomic<bool> quitting, save_queued, save_active;
 vt::save::Progress saving;
-bool save_ready, save_pending;
+bool save_snapshot_ready, fallback_pending;
 std::mutex pause_mutex;
 enum class PauseMode { None, Script, Manual };
-bool pause_experiment, pause_busy, pause_submission, fallback_accepted;
+bool pause_save_active, pause_saw_busy, pause_saw_submission, fallback_accepted;
 PauseMode pause_mode = PauseMode::None;
-int64_t pause_started, pause_poll, pause_changed;
+int64_t pause_started_at, pause_last_poll, pause_changed_at;
 uint64_t pause_baseline, fallback_baseline;
 
+void release_save_ui() {
+    save_active = false;
+    vt::input::block(false);
+    notice::clear(notice::Message::SaveStarted);
+}
+
+void close_verified_save(const char* message) {
+    if (quitting.exchange(true)) return;
+    if (!vt::desktop::quit()) {
+        quitting = false;
+        release_save_ui();
+        notice::show(notice::Message::QuitFailed);
+    } else shared::log(VISE_LOG_INFO, message);
+}
+
 void fallback(bool preserve) {
-    if (preserve && (pause_busy || pause_submission)) {
+    // The script path can continue verification if the pause path already saw a game-side save signal.
+    if (preserve && (pause_saw_busy || pause_saw_submission)) {
         fallback_accepted = true;
         fallback_baseline = pause_baseline;
     } else fallback_accepted = false;
-    pause_experiment = false;
+    pause_save_active = false;
     pause_mode = PauseMode::None;
-    save_selected = true;
+    save_queued = true;
     vt::input::request_back();
 }
 
@@ -47,10 +64,10 @@ bool start_pause_save() {
         pause_mode = PauseMode::Manual;
         shared::log(VISE_LOG_INFO, "ViseTweaks: pause-menu manual save requested");
     } else return false;
-    pause_experiment = true;
-    pause_started = shared::now_ms();
-    pause_poll = pause_changed = 0;
-    pause_busy = pause_submission = false;
+    pause_save_active = true;
+    pause_started_at = shared::now_ms();
+    pause_last_poll = pause_changed_at = 0;
+    pause_saw_busy = pause_saw_submission = false;
     return true;
 }
 
@@ -58,48 +75,43 @@ void poll_pause_save() {
     bool complete = false, failed = false;
     {
         std::lock_guard lock(pause_mutex);
-        if (!pause_experiment) return;
+        if (!pause_save_active) return;
         const auto now = shared::now_ms();
-        if (now - pause_poll < 500) return;
-        pause_poll = now;
+        if (now - pause_last_poll < 500) return;
+        pause_last_poll = now;
         uint64_t value = 0;
-        if (vt::pause::call(vt::pause::Busy, value) && value) pause_busy = true;
-        if (vt::pause::call(vt::pause::Writes, value) && value > pause_baseline) pause_submission = true;
+        if (vt::pause::call(vt::pause::Busy, value) && value) pause_saw_busy = true;
+        if (vt::pause::call(vt::pause::Writes, value) && value > pause_baseline) pause_saw_submission = true;
         bool status_ok = false;
         if (pause_mode == PauseMode::Manual && vt::pause::call(vt::pause::ManualStatus, value)) {
             status_ok = true;
-            if (value == 1) pause_busy = true;
+            if (value == 1) pause_saw_busy = true;
             if (value == 2) failed = true;
         }
         const bool disk = vt::save::changed();
-        if (disk && (pause_busy || pause_submission)) {
-            if (!pause_changed) pause_changed = now;
-            if (now - pause_changed >= 1500 && (!status_ok || value == 0) &&
+        if (disk && (pause_saw_busy || pause_saw_submission)) {
+            if (!pause_changed_at) pause_changed_at = now;
+            if (now - pause_changed_at >= 1500 && (!status_ok || value == 0) &&
                 (!vt::pause::call(vt::pause::Busy, value) || !value)) {
                 complete = true;
-                pause_experiment = false;
+                pause_save_active = false;
             }
-        } else if (disk) pause_changed = 0;
-        if (failed || (!complete && now - pause_started >= 8000)) {
+        } else if (disk) pause_changed_at = 0;
+        if (failed || (!complete && now - pause_started_at >= 8000)) {
             shared::log(VISE_LOG_INFO, failed ? "ViseTweaks: pause-menu save was refused; using controller fallback" :
                                          "ViseTweaks: pause-menu save did not finish; using controller fallback");
             fallback(!failed);
         }
     }
-    if (complete) {
-        save_active = false;
-        if (!quitting.exchange(true) && !vt::desktop::quit()) {
-            quitting = false;
-            notice::show(notice::Message::QuitFailed);
-        } else shared::log(VISE_LOG_INFO, "ViseTweaks: pause-menu story save verified; closing the game");
-    }
+    if (complete) close_verified_save("ViseTweaks: pause-menu story save verified; closing the game");
 }
 
 int32_t VISE_CALL quit_selection(void*, vise_handle_t) noexcept {
-    save_active = false;
+    if (!config::current().quit || quitting.load()) return 1;
+    release_save_ui();
     {
         std::lock_guard lock(pause_mutex);
-        pause_experiment = false;
+        pause_save_active = false;
     }
     if (!quitting.exchange(true) && !vt::desktop::quit()) {
         quitting = false;
@@ -109,38 +121,37 @@ int32_t VISE_CALL quit_selection(void*, vise_handle_t) noexcept {
 }
 
 int32_t VISE_CALL save_selection(void*, vise_handle_t) noexcept {
-    if (quitting.load() || save_active.exchange(true)) return 1;
+    if (!config::current().save_and_quit || quitting.load() || save_active.exchange(true)) return 1;
     std::lock_guard lock(pause_mutex);
-    if (pause_experiment || save_selected.load()) return 1;
+    if (pause_save_active || save_queued.load()) return 1;
+    notice::show(notice::Message::SaveStarted);
+    if (config::current().block_input) vt::input::block(true);
     if (!start_pause_save()) fallback(false);
     shared::log(VISE_LOG_INFO, "ViseTweaks: Save and Quit selected; waiting for the script thread");
     return 1;
 }
 
 void process_tick() {
-    if (save_pending) {
+    if (fallback_pending) {
         const auto now = shared::now_ms();
         if (saving.state == vt::save::State::Queued) {
             if (now - saving.started >= 10000) {
                 shared::log(VISE_LOG_ERROR, "ViseTweaks: the game did not become ready to save");
                 saving.state = vt::save::State::Failed;
             }
-            if (!save_ready && saving.state == vt::save::State::Queued) {
+            if (!save_snapshot_ready && saving.state == vt::save::State::Queued) {
                 if (!vt::save::find_root() || !vt::save::snapshot()) {
                     shared::log(VISE_LOG_ERROR, "ViseTweaks: could not locate a unique, readable runner story save");
                     saving.state = vt::save::State::Failed;
-                } else save_ready = true;
+                } else save_snapshot_ready = true;
             }
-            if (save_ready && saving.state == vt::save::State::Queued) {
+            if (save_snapshot_ready && saving.state == vt::save::State::Queued) {
                 if (save::busy()) return;
                 saving.baseline = save::writes();
                 if (save::request(false)) {
-                    saving.request_sent = true;
                     saving.state = vt::save::State::Saving;
                     shared::log(VISE_LOG_INFO, "ViseTweaks: story save requested");
                 } else if (save::request(true)) {
-                    saving.manual_attempted = true;
-                    saving.request_sent = true;
                     saving.state = vt::save::State::Saving;
                     shared::log(VISE_LOG_INFO, "ViseTweaks: manual story save requested");
                 } else if (now - saving.started >= 10000) {
@@ -155,15 +166,11 @@ void process_tick() {
             saving.poll(now, save::busy(), status, status_ok, save::writes(), vt::save::changed());
         }
         if (saving.state == vt::save::State::Complete) {
-            save_pending = false;
-            save_active = false;
-            if (!quitting.exchange(true) && !vt::desktop::quit()) {
-                quitting = false;
-                notice::show(notice::Message::QuitFailed);
-            } else shared::log(VISE_LOG_INFO, "ViseTweaks: story save verified; closing the game");
+            fallback_pending = false;
+            close_verified_save("ViseTweaks: story save verified; closing the game");
         } else if (saving.state == vt::save::State::Failed) {
-            save_pending = false;
-            save_active = false;
+            fallback_pending = false;
+            release_save_ui();
             notice::show(notice::Message::SaveUnavailable);
             shared::log(VISE_LOG_WARN, "ViseTweaks: save was not verified; the game was not closed");
         }
@@ -174,30 +181,30 @@ int32_t VISE_CALL on_quit(void* user, vise_handle_t handle) noexcept { return qu
 int32_t VISE_CALL on_save(void* user, vise_handle_t handle) noexcept { return save_selection(user, handle); }
 void reset() noexcept {
     quitting = false;
-    save_selected = false;
+    save_queued = false;
     save_active = false;
+    vt::input::block(false);
     saving.reset();
-    save_ready = save_pending = false;
+    save_snapshot_ready = fallback_pending = false;
     std::lock_guard lock(pause_mutex);
-    pause_experiment = pause_busy = pause_submission = fallback_accepted = false;
+    pause_save_active = pause_saw_busy = pause_saw_submission = fallback_accepted = false;
     pause_mode = PauseMode::None;
-    pause_started = pause_poll = pause_changed = 0;
+    pause_started_at = pause_last_poll = pause_changed_at = 0;
     pause_baseline = fallback_baseline = 0;
 }
 void stop() noexcept { reset(); }
 void tick() noexcept {
-    if (save_selected.exchange(false) && saving.select(shared::now_ms())) {
+    if (save_queued.exchange(false) && saving.select(shared::now_ms())) {
         std::lock_guard lock(pause_mutex);
-        save_pending = true;
+        fallback_pending = true;
         if (fallback_accepted) {
-            save_ready = true;
+            save_snapshot_ready = true;
             saving.baseline = fallback_baseline;
             saving.state = save::State::Saving;
-            saving.request_sent = true;
-            saving.saw_busy = pause_busy;
-            saving.saw_submission = pause_submission;
+            saving.saw_busy = pause_saw_busy;
+            saving.saw_submission = pause_saw_submission;
         } else {
-            save_ready = false;
+            save_snapshot_ready = false;
             save::reset();
         }
         fallback_accepted = false;

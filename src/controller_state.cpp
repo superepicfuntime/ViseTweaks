@@ -11,16 +11,16 @@ using Axis = int16_t(*)(void*, int);
 using Free = void(*)(void*);
 struct Sdl { List list; From from; Button button; Axis axis; Free free; };
 const Sdl& sdl() {
-    static Sdl f{};
-    if (f.list) return f;
-    const HMODULE m = GetModuleHandleW(L"SDL3.dll");
-    if (!m) return f;
-    f.list = reinterpret_cast<List>(GetProcAddress(m, "SDL_GetGamepads"));
-    f.from = reinterpret_cast<From>(GetProcAddress(m, "SDL_GetGamepadFromID"));
-    f.button = reinterpret_cast<Button>(GetProcAddress(m, "SDL_GetGamepadButton"));
-    f.axis = reinterpret_cast<Axis>(GetProcAddress(m, "SDL_GetGamepadAxis"));
-    f.free = reinterpret_cast<Free>(GetProcAddress(m, "SDL_free"));
-    return f;
+    static Sdl functions{};
+    if (functions.list) return functions;
+    const HMODULE module = GetModuleHandleW(L"SDL3.dll");
+    if (!module) return functions;
+    functions.list = reinterpret_cast<List>(GetProcAddress(module, "SDL_GetGamepads"));
+    functions.from = reinterpret_cast<From>(GetProcAddress(module, "SDL_GetGamepadFromID"));
+    functions.button = reinterpret_cast<Button>(GetProcAddress(module, "SDL_GetGamepadButton"));
+    functions.axis = reinterpret_cast<Axis>(GetProcAddress(module, "SDL_GetGamepadAxis"));
+    functions.free = reinterpret_cast<Free>(GetProcAddress(module, "SDL_free"));
+    return functions;
 }
 int quantize(int value) { return value > 9000 || value < -9000 ? value / 4096 : 0; }
 uint64_t read_signature() {
@@ -35,17 +35,17 @@ uint64_t read_signature() {
         mix(quantize(p.sThumbRX) + 100); mix(quantize(p.sThumbRY) + 100);
         mix(p.bLeftTrigger > 60); mix(p.bRightTrigger > 60);
     }
-    const auto& f = sdl();
-    if (!f.list || !f.from || !f.button || !f.axis || !f.free) return value;
-    int n = 0;
-    int* ids = f.list(&n);
-    for (int i = 0; ids && i < n; ++i) {
-        void* p = f.from(ids[i]);
-        if (!p) continue;
-        for (int b = 0; b <= 20; ++b) mix(f.button(p, b));
-        for (int a = 0; a <= 5; ++a) mix(quantize(f.axis(p, a)) + 100);
+    const auto& functions = sdl();
+    if (!functions.list || !functions.from || !functions.button || !functions.axis || !functions.free) return value;
+    int count = 0;
+    int* ids = functions.list(&count);
+    for (int i = 0; ids && i < count; ++i) {
+        void* pad = functions.from(ids[i]);
+        if (!pad) continue;
+        for (int button = 0; button <= 20; ++button) mix(functions.button(pad, button));
+        for (int axis = 0; axis <= 5; ++axis) mix(quantize(functions.axis(pad, axis)) + 100);
     }
-    if (ids) f.free(ids);
+    if (ids) functions.free(ids);
     return value;
 }
 }

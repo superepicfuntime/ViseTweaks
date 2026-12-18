@@ -1,0 +1,7 @@
+#pragma once
+
+namespace vt::shared {
+inline constexpr char name[] = "@PROJECT_NAME@";
+inline constexpr char version[] = "@PROJECT_VERSION@";
+inline constexpr char author[] = "@VISE_TWEAKS_AUTHOR@";
+}

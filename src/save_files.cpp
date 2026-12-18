@@ -1,4 +1,5 @@
 #include "save_files.hpp"
+#include "config.hpp"
 #include <windows.h>
 #include <shlobj.h>
 #include <filesystem>
@@ -45,10 +46,10 @@ bool collect(Snapshot& out) {
 bool find_root() noexcept {
     std::lock_guard lock(mutex);
     wchar_t path[MAX_PATH]{};
-    DWORD n = GetEnvironmentVariableW(L"VISETWEAKS_SAVE_DIR", path, MAX_PATH);
-    if (n) {
-        if (n >= MAX_PATH || GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return false;
-        root = path;
+    const auto& configured = config::current().save_directory;
+    if (!configured.empty()) {
+        if (GetFileAttributesW(configured.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
+        root = configured;
         return true;
     }
     if (FAILED(SHGetFolderPathW(nullptr, CSIDL_APPDATA | CSIDL_FLAG_CREATE, nullptr, 0, path))) return false;
@@ -70,6 +71,7 @@ bool changed() noexcept {
     std::lock_guard lock(mutex);
     Snapshot current;
     if (!collect(current)) return false;
+    // Two matching observations avoid treating an in-progress write as a completed save.
     const bool stable = current == last;
     last = current;
     if (!stable) return false;

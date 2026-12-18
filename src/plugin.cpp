@@ -1,10 +1,12 @@
 #include "game_quit.hpp"
+#include "config.hpp"
 #include "input_module.hpp"
 #include "pause_menu.hpp"
 #include "save_and_quit.hpp"
 #include "save_files.hpp"
 #include "shared.hpp"
 #include "status_notice.hpp"
+#include "version.hpp"
 #include <cstddef>
 
 namespace {
@@ -32,10 +34,11 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api, vise_plugin_info_v1* info) {
         !api->unregister_pause_entry)
         return VISE_ERR_ABI_MISMATCH;
     if (shared::host()) return VISE_ERR_ALREADY_REGISTERED;
-    const auto info_status = vise::fill_info(info, "vise-tweaks", "0.1.0", "ViseTweaks");
+    const auto info_status = vise::fill_info(info, shared::name, shared::version, shared::author);
     if (info_status != VISE_OK) return info_status;
     info->abi_minor = 5;
     shared::set_host(api);
+    config::load(config::module_path());
     notice::reset();
     save_quit::reset();
     pause_menu::reset();

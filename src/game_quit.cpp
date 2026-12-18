@@ -23,8 +23,9 @@ void stop() noexcept {
 
 void check_timeout() noexcept {
     const auto deadline = close_deadline.load();
-    if (deadline && GetTickCount64() >= deadline) {
-        logger(true, "ViseTweaks: the game did not close; ending the process");
+    if (deadline && shared::tick_ms() >= deadline) {
+        // The watchdog is deliberately HUD-driven; it cannot run once rendering stops.
+        shared::log_if(logger, true, "ViseTweaks: the game did not close; ending the process");
         ExitProcess(0);
     }
 }
@@ -34,15 +35,15 @@ bool quit() noexcept {
     DWORD pid = 0;
     if (!window || !GetWindowThreadProcessId(window, &pid) ||
         pid != GetCurrentProcessId() || IsIconic(window)) {
-        logger(true, "ViseTweaks: cannot quit because the game window is not in front");
+        shared::log_if(logger, true, "ViseTweaks: cannot quit because the game window is not in front");
         return false;
     }
     if (!PostMessageW(window, WM_CLOSE, 0, 0)) {
-        logger(true, "ViseTweaks: could not send the game window a close request");
+        shared::log_if(logger, true, "ViseTweaks: could not send the game window a close request");
         return false;
     }
-    close_deadline = GetTickCount64() + 10000;
-    logger(false, "ViseTweaks: closing the game window");
+    close_deadline = shared::tick_ms() + 10000;
+    shared::log_if(logger, false, "ViseTweaks: closing the game window");
     return true;
 }
 }

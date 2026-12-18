@@ -1,12 +1,10 @@
 #include "pause_save_bridge.hpp"
+#include "config.hpp"
 #include <windows.h>
 namespace vt::pause {
-bool enabled() noexcept {
-    wchar_t value[16]{};
-    const auto n = GetEnvironmentVariableW(L"VISETWEAKS_PAUSE_SAVE", value, 16);
-    return !n || n >= 16 || (wcscmp(value, L"0") != 0 && _wcsicmp(value, L"false") != 0);
-}
+bool enabled() noexcept { return config::current().pause_save; }
 bool call(int action, uint64_t& out) noexcept {
+    // Optional export in the matching VISE core; older cores safely use the controller fallback.
     const auto module = GetModuleHandleW(L"vise_core.dll");
     if (!module) return false;
     using Fn = int(__cdecl*)(int32_t, uint64_t*);

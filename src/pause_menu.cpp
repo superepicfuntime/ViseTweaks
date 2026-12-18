@@ -1,4 +1,5 @@
 #include "pause_menu.hpp"
+#include "config.hpp"
 #include "save_and_quit.hpp"
 #include "shared.hpp"
 #include <limits>
@@ -27,7 +28,8 @@ vise_status_t add_row(const char* label, vise_pause_select_fn callback, vise_han
 }
 
 void register_rows() {
-    if (quit_handle.id && save_handle.id) return;
+    const auto& settings = config::current();
+    if ((!settings.quit || quit_handle.id) && (!settings.save_and_quit || save_handle.id)) return;
     if (retry_seconds > 0) return;
     retry_seconds = 2.0;
     int32_t available = 0;
@@ -39,15 +41,17 @@ void register_rows() {
         return;
     }
     warned_unavailable = false;
-    if (!save_handle.id) status = add_row("Save and Quit", save_quit::on_save, &save_handle,
-                                          (std::numeric_limits<int32_t>::max)() - 1);
+    if (settings.save_and_quit && !save_handle.id)
+        status = add_row("Save and Quit", save_quit::on_save, &save_handle,
+                         (std::numeric_limits<int32_t>::max)() - 1);
     const auto save_status = status;
-    if (!quit_handle.id) status = add_row("Quit", save_quit::on_quit, &quit_handle,
-                                          (std::numeric_limits<int32_t>::max)());
+    if (settings.quit && !quit_handle.id)
+        status = add_row("Quit", save_quit::on_quit, &quit_handle,
+                         (std::numeric_limits<int32_t>::max)());
     if (save_status != VISE_OK) status = save_status;
     if (status != VISE_OK) {
         if (!warned_registration)
-            shared::log(VISE_LOG_ERROR, "ViseTweaks: could not register both pause-menu rows");
+            shared::log(VISE_LOG_ERROR, "ViseTweaks: could not register the enabled pause-menu rows");
         warned_registration = true;
         return;
     }
