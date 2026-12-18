@@ -36,3 +36,21 @@ The plugin is written to `build\dist\ViseTweaks.asi`. It requires VISE ABI 1.5, 
   controller input. `src/controller_state.*`, `src/controller_cursor.*`,
   `src/runner_gamepad.*`, `src/game_window.*`, and `src/title_screen.hpp` isolate
   the device, cursor, runner input hook, window detection, and title-screen timing.
+
+## Experimental: upstream VISE compatibility
+
+The `experimental/standalone-vise-compat` branch also provides plugin-side
+pause-menu compatibility when upstream VISE does not expose `pause_menu_order`.
+It hooks the game's Settings-row copy, focus gain, and focus loss functions
+through VISE's public hook ABI. It leaves those hooks disabled when a host
+already provides the fork's ordering capability.
+
+On upstream VISE, the pause-save experiment also verifies and calls the title's
+known save-native handlers directly when the optional core bridge is absent.
+It falls back to controller B if the request is refused or cannot be verified.
+This is separate from the upstream PR and is not a replacement for in-game
+verification.
+
+Build this branch against the upstream `sdk/include` directory (ABI 1.8).
+It also recognizes the fork's optional ordering capability when available;
+when it is absent, ViseTweaks registers Save and Quit before Quit itself.

@@ -22,6 +22,7 @@ bool pause_experiment, pause_busy, pause_submission, fallback_accepted;
 PauseMode pause_mode = PauseMode::None;
 int64_t pause_started, pause_poll, pause_changed;
 uint64_t pause_baseline, fallback_baseline;
+int64_t last_observed_writes;
 
 void fallback(bool preserve) {
     if (preserve && (pause_busy || pause_submission)) {
@@ -183,9 +184,16 @@ void reset() noexcept {
     pause_mode = PauseMode::None;
     pause_started = pause_poll = pause_changed = 0;
     pause_baseline = fallback_baseline = 0;
+    last_observed_writes = 0;
 }
 void stop() noexcept { reset(); }
 void tick() noexcept {
+    const auto now = shared::now_ms();
+    if (!last_observed_writes || now - last_observed_writes >= 1000) {
+        last_observed_writes = now;
+        const auto writes = save::writes();
+        if (writes) pause::observe_writes(writes);
+    }
     if (save_selected.exchange(false) && saving.select(shared::now_ms())) {
         std::lock_guard lock(pause_mutex);
         save_pending = true;

@@ -1,6 +1,7 @@
 #include "game_quit.hpp"
 #include "input_module.hpp"
 #include "pause_menu.hpp"
+#include "pause_compatibility.hpp"
 #include "save_and_quit.hpp"
 #include "save_files.hpp"
 #include "shared.hpp"
@@ -13,6 +14,7 @@ vise_handle_t tick_handle, hud_handle;
 void VISE_CALL on_tick(void*, double dt) {
     vt::save_quit::tick();
     vt::pause_menu::tick(dt);
+    vt::pause_compat::tick();
 }
 
 void VISE_CALL on_hud(void*, const vise_draw_api_v1* draw) {
@@ -39,6 +41,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api, vise_plugin_info_v1* info) {
     notice::reset();
     save_quit::reset();
     pause_menu::reset();
+    pause_compat::start();
     if (!desktop::start(shared::log_platform)) {
         shared::set_host(nullptr);
         return VISE_ERR_INTERNAL;
@@ -74,6 +77,7 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* api) {
     using namespace vt;
     if (shared::host() != api) return;
     pause_menu::stop();
+    pause_compat::stop();
     if (tick_handle.id)
         shared::report_unregister(api->unregister_tick(api->ctx, tick_handle),
                                   "ViseTweaks: could not remove registration tick");

@@ -2,6 +2,8 @@
 #include "input_module.hpp"
 #include "title_screen.hpp"
 #include "pause_save_bridge.hpp"
+#include "pause_compatibility.hpp"
+#include "pause_order.hpp"
 #include "save_files.hpp"
 #include "save_progress.hpp"
 #include <vise.hpp>
@@ -32,6 +34,8 @@ struct Fake {
     vise_pause_select_fn save{};
     bool pause_available = true;
     bool ordering = true;
+    bool hooks = false;
+    std::vector<uint64_t> hook_targets;
     bool fail_save = false;
     bool fail_hud = false;
     int quit_calls = 0;
@@ -67,9 +71,22 @@ vise_status_t VISE_CALL native(void*, uint64_t hash, vise_native_ctx_v1* call) {
 vise_status_t VISE_CALL capability(void*, vise_str_view_t name, int32_t* present) {
     const auto value = vise::view(name);
     *present = (value == "pause_menu" && fake.pause_available) ||
-               (value == "pause_menu_order" && fake.ordering);
+               (value == "pause_menu_order" && fake.ordering) ||
+               (value == "hooks" && fake.hooks);
     return VISE_OK;
 }
+vise_status_t VISE_CALL target_image(void*, vise_target_image_info_v1* target) {
+    if (!fake.hooks) return VISE_ERR_UNAVAILABLE;
+    target->base_address = 0x140000000;
+    target->build = vise::view("1.0.2.1");
+    return VISE_OK;
+}
+vise_status_t VISE_CALL register_hook(void*, const vise_hook_desc_v1* desc, vise_handle_t* out) {
+    fake.hook_targets.push_back(desc->target_rva);
+    *out = {static_cast<uint32_t>(fake.hook_targets.size() + 10), 1};
+    return VISE_OK;
+}
+vise_status_t VISE_CALL unregister_hook(void*, vise_handle_t) { return VISE_OK; }
 vise_status_t VISE_CALL register_tick(void*, vise_tick_fn fn, void*, vise_handle_t* out) {
     fake.tick = fn;
     *out = {1, 1};
@@ -85,11 +102,11 @@ vise_status_t VISE_CALL register_hud(void*, vise_hud_fn fn, void*, vise_handle_t
 vise_status_t VISE_CALL unregister_hud(void*, vise_handle_t) { return fake.unregister_status; }
 vise_status_t VISE_CALL add(void*, const vise_pause_entry_desc_v1* desc, vise_handle_t* out) {
     const auto label = vise::view(desc->label);
-    if (fake.ordering && (desc->flags != VISE_PAUSE_ENTRY_ORDERED ||
-                          desc->size != sizeof(vise_pause_entry_ordered_desc_v1)))
+    if (fake.ordering && (desc->flags != vt::pause_order::flag ||
+                          desc->size != sizeof(vt::pause_order::Descriptor)))
         return VISE_ERR_INVALID_ARG;
     if (fake.ordering) {
-        const auto order = reinterpret_cast<const vise_pause_entry_ordered_desc_v1*>(desc)->order;
+        const auto order = reinterpret_cast<const vt::pause_order::Descriptor*>(desc)->order;
         if (order != (label == "Save and Quit" ? (std::numeric_limits<int32_t>::max)() - 1 :
                                                   (std::numeric_limits<int32_t>::max)()))
             return VISE_ERR_INVALID_ARG;
@@ -141,6 +158,7 @@ void request_back() noexcept { ++fake.back_calls; }
 }
 namespace vt::pause {
 bool enabled() noexcept { return true; }
+void observe_writes(uint64_t) noexcept {}
 bool call(int action, uint64_t& out) noexcept {
     if (!fake.pause_bridge) return false;
     switch (action) {
@@ -163,6 +181,9 @@ int main() {
     host.abi_minor = 9;
     host.log = log;
     host.query_capability = capability;
+    host.target_image = target_image;
+    host.register_hook = register_hook;
+    host.unregister_hook = unregister_hook;
     host.register_tick = register_tick;
     host.unregister_tick = unregister_tick;
     host.register_hud = register_hud;
@@ -245,6 +266,14 @@ int main() {
     REQUIRE(fake.last_log == "ViseTweaks: could not remove status display");
     fake = {};
     fake.ordering = false;
+    fake.hooks = true;
+    REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
+    fake.tick(nullptr, 0.1);
+    REQUIRE(fake.hook_targets == std::vector<uint64_t>({0x40786e0, 0x230b790, 0x230b540}));
+    REQUIRE(fake.last_log == "ViseTweaks: standalone pause-menu identity and focus hooks installed");
+    vise_plugin_shutdown(&host);
+    fake = {};
+    fake.ordering = false;
     fake.native_save = true;
     const auto temp = std::filesystem::temp_directory_path() / L"ViseTweaks-tests-save";
     std::filesystem::remove_all(temp);
@@ -310,6 +339,20 @@ int main() {
     REQUIRE(fake.back_calls == 1 && fake.quit_calls == 0);
     vise_plugin_shutdown(&host);
     std::filesystem::remove_all(temp);
+    char clone[27]{};
+    REQUIRE(vt::pause_compat::clone_name(clone, sizeof(clone), 0x1234abcd));
+    REQUIRE(std::strcmp(clone, "PREFAB_List_Item_1234ABCD") == 0);
+    REQUIRE(!vt::pause_compat::clone_name(clone, 8, 1));
+    REQUIRE(!vt::pause_compat::clone_name(clone, sizeof(clone), 0));
+    vt::pause_compat::Focus focus;
+    int first = 0, second = 0;
+    REQUIRE(!focus.gain(&first));
+    REQUIRE(!focus.gain(&first));
+    REQUIRE(focus.gain(&second) && focus.previous == &second);
+    focus.loss(&first);
+    REQUIRE(focus.previous == &second);
+    focus.loss(&second);
+    REQUIRE(!focus.previous);
     vt::input::Title title;
     REQUIRE(!title.tick(1, true, true));
     REQUIRE(!title.tick(500, true, true));

@@ -1,4 +1,5 @@
 #include "pause_menu.hpp"
+#include "pause_order.hpp"
 #include "save_and_quit.hpp"
 #include "shared.hpp"
 #include <limits>
@@ -10,19 +11,17 @@ bool warned_unavailable, warned_registration;
 double retry_seconds;
 vise_status_t add_row(const char* label, vise_pause_select_fn callback, vise_handle_t* out, int32_t order) {
     vise_pause_entry_desc_v1 desc{sizeof(desc), 0, vise::view(label), callback, nullptr, nullptr};
-#if VISE_ABI_MINOR >= 9
     int32_t ordered = 0;
     const auto status = shared::host()->query_capability(shared::host()->ctx, vise::view("pause_menu_order"), &ordered);
     if (status != VISE_OK) return status;
     if (ordered) {
-        vise_pause_entry_ordered_desc_v1 extended{};
+        pause_order::Descriptor extended{};
         extended.entry = desc;
         extended.entry.size = sizeof(extended);
-        extended.entry.flags = VISE_PAUSE_ENTRY_ORDERED;
+        extended.entry.flags = pause_order::flag;
         extended.order = order;
         return shared::host()->register_pause_entry(shared::host()->ctx, &extended.entry, out);
     }
-#endif
     return shared::host()->register_pause_entry(shared::host()->ctx, &desc, out);
 }
 
