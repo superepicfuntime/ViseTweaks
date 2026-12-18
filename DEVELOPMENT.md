@@ -2,7 +2,7 @@
 
 ViseTweaks is a standalone Windows C++20 VISE plugin. The project uses MSVC, Ninja, CMake 3.24+, and the VISE SDK headers; it does not build VISE itself.
 
-The `main` branch currently requires [SuperEpicFuntime's VISE branch, `fix/native-pause-menu-compatibility`](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-compatibility) for the supported setup. It provides native pause-row compatibility and ordering. The published branch does not include the optional direct pause-save bridge; if that export is absent, ViseTweaks uses the controller-B fallback. Stock VISE has not been verified for this branch.
+The `main` branch currently requires [SuperEpicFuntime's VISE branch, `fix/native-pause-menu-and-save`](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) for the supported setup. It provides native pause-row compatibility and ordering plus the optional direct pause-save bridge. If that export is unavailable, ViseTweaks uses the controller-B fallback. Stock VISE has not been verified for this branch.
 
 ## Build and release
 

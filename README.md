@@ -4,7 +4,7 @@ ViseTweaks adds useful options to the game's native pause menu and improves star
 
 **Author:** SuperEpicFuntime
 
-**Compatibility:** The `main` branch currently requires [SuperEpicFuntime's VISE branch, `fix/native-pause-menu-compatibility`](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-compatibility) for the supported setup. Stock VISE has not been verified for this branch.
+**Compatibility:** The `main` branch currently requires [SuperEpicFuntime's VISE branch, `fix/native-pause-menu-and-save`](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) for the supported setup. Stock VISE has not been verified for this branch.
 
 ## Features
 
@@ -17,7 +17,7 @@ The main workflow has been verified in-game, including native menu order and con
 
 ## Installation
 
-1. Install [the required VISE branch](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-compatibility) for your game setup.
+1. Install [the required VISE branch](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) for your game setup.
 2. Put `ViseTweaks.asi` and `ViseTweaks.ini` together in the VISE plugins folder (normally `vodka\plugins`).
 3. Disable other mods that register a conflicting Quit row or handle the same startup/cursor features.
 4. Restart the game after installing or editing the INI.
