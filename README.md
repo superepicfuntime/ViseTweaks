@@ -4,17 +4,17 @@ ViseTweaks adds useful options to the game's native pause menu and improves star
 
 **Author:** SuperEpicFuntime
 
-**Compatibility:** The `main` branch currently requires [SuperEpicFuntime's VISE branch, `fix/native-pause-menu-and-save`](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) for the supported setup. Stock VISE has not been verified for this branch.
+**Compatibility:** The `main` branch currently requires [SuperEpicFuntime's VISE branch, `fix/native-pause-menu-and-save`](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) for the supported setup. The fork preserves native row actions when selecting icons; upstream VISE ABI 1.9 stock icons are used when the fork interface is unavailable. The Quit texture and native row ordering are fork extensions. Stock VISE has not been verified for the full mod.
 
 ## Features
 
-- **Quit** closes the game without confirmation. Unsaved progress can be lost.
+- **Quit** shows a centered quitting prompt, blocks input while closing, and closes the game without confirmation. Unsaved progress can be lost.
 - **Save and Quit** shows a centered saving prompt, blocks controller and keyboard input while saving, and keeps the prompt and lock active until the game closes. It only requests closure after verifying the save; if saving or closing fails, input is restored and a message explains what happened.
 - **Pause-menu icons** gives Quit and Save and Quit configurable stock icons; they default to Quit and Game.
-- **Startup skip** skips the title screen while the game is focused. It waits 0.1 seconds, retries every 0.5 seconds, and does not run in the background. Shift is a fallback when controller input is unavailable.
+- **Startup skip** skips the title screen while the game is focused. It waits 0.1 seconds, retries every 0.5 seconds for up to 24 attempts, and does not run in the background. Controller A is primary; Shift, Enter, and Space are fallbacks only when controller input cannot be read.
 - **Controller cursor** hides the pointer when using a controller and restores it when using a keyboard or mouse.
 
-The main workflow has been verified in-game, including native menu order and controller navigation, saving and persistence, the prompt and input lock through shutdown, and the default Quit and Game icons. Save-verification and close-request failure paths are covered by automated tests but have not been exercised in-game. The mod's messages are currently English-only.
+The main workflow was verified in-game, including native menu order and controller navigation, saving and persistence, the Quit and saving prompts with input locking, startup skip, and the default Quit and Game icons. Save-verification and close-request failure paths are covered by automated tests but have not been exercised in-game. The mod's messages are currently English-only.
 
 ## Installation
 
@@ -27,23 +27,23 @@ The INI is generated beside the plugin if missing. Release archives contain only
 
 ## Configuration
 
-All features default to enabled. To disable one, set its value to `false` in `ViseTweaks.ini`. Boolean values accept `true`/`false`, `1`/`0`, `yes`/`no`, and `on`/`off` (case-insensitive). Options are grouped under `[PauseMenu]`, `[Startup]`, `[Input]`, `[Saving]`, and `[Advanced]`.
+All features default to enabled. To disable one, set its value to `false` in `ViseTweaks.ini`. Boolean values accept `true`/`false`, `1`/`0`, `yes`/`no`, and `on`/`off` (case-insensitive). Options use snake_case and are grouped under `[pause_menu]`, `[startup]`, `[input]`, `[saving]`, and `[advanced]`.
 
-Older INIs are upgraded automatically: existing values are preserved, missing options are added with defaults, and the file is reorganized into the current categories. The previous file is backed up as `ViseTweaks.ini.v0.bak` before the first upgrade. Unknown values are kept in `[Unrecognized]` for reference; invalid known values are logged and fall back to defaults. Do not edit `ConfigVersion` in `[ViseTweaks]`.
+Older INIs are upgraded automatically: existing values are preserved, missing options are added with defaults, and the file is reorganized into the current categories. Version 1 PascalCase keys are still accepted and upgraded to snake_case; the previous file is backed up as `ViseTweaks.ini.v1.bak` (legacy unversioned files use `.v0.bak`). Unknown values are kept in `[unrecognized]` for reference; invalid known values are logged and fall back to defaults. Do not edit `config_version` in `[vise_tweaks]`.
 
 | Key | Default | Effect |
 | --- | --- | --- |
-| `Quit` | `true` | Adds the native Quit row. |
-| `SaveAndQuit` | `true` | Adds Save and Quit. It can be disabled independently of Quit. |
-| `QuitIcon` | `quit` | Stock icon for Quit. Options: `default`, `settings`, `map`, `game`, `store`, `help`, `photo`, `quit`. |
-| `SaveAndQuitIcon` | `game` | Stock icon for Save and Quit; accepts the same options. Older VISE cores keep the cloned Settings icon. |
-| `StartupSkip` | `true` | Skips the focused title screen. |
-| `StartupKeyboardFallback` | `true` | Allows Shift when controller input is unavailable. Requires `StartupSkip`. |
-| `ControllerCursor` | `true` | Hides/restores the cursor for controller and keyboard/mouse input. |
-| `SavingPrompt` | `true` | Shows the saving prompt. Failure messages are always shown. |
-| `BlockInputWhileSaving` | `true` | Blocks controller and keyboard input during saving and closing. The mod's own controller-B fallback still works. |
-| `PauseSave` | `true` | Tries the optional save bridge when present in the matching VISE core; `false` or an unavailable bridge uses the controller-B fallback. |
-| `SaveDirectory` | empty | Automatically finds the runner's saves folder. Set an explicit `saves` directory if discovery is ambiguous. Relative paths resolve beside the INI; quote paths containing spaces, `#`, or `;`. |
+| `quit` | `true` | Adds the native Quit row. |
+| `save_and_quit` | `true` | Adds Save and Quit. It can be disabled independently of Quit. |
+| `quit_icon` | `quit` | Stock icon for Quit. Options: `default`, `settings`, `map`, `game`, `store`, `help`, `photo`, `quit`. The Quit texture needs the matching fork; older cores keep Settings. |
+| `save_and_quit_icon` | `game` | Stock icon for Save and Quit; accepts the same options. Upstream ABI 1.9 supports the six stock rows; older cores keep Settings. |
+| `startup_skip` | `true` | Skips the focused title screen. |
+| `startup_keyboard_fallback` | `true` | Allows Shift, Enter, and Space only when controller input cannot be read. Requires `startup_skip`. |
+| `controller_cursor` | `true` | Hides/restores the cursor for controller and keyboard/mouse input. |
+| `saving_prompt` | `true` | Shows the saving and quitting prompts. Failure messages are always shown. |
+| `block_input_while_saving` | `true` | Blocks controller and keyboard input during saving and closing, including Quit. The mod's own controller-B fallback still works. |
+| `pause_save` | `true` | Tries the optional save bridge when present in the matching VISE core; `false` or an unavailable bridge uses the controller-B fallback. |
+| `save_directory` | empty | Automatically finds the runner's saves folder. Set an explicit `saves` directory if discovery is ambiguous. Relative paths resolve beside the INI; quote paths containing spaces, `#`, or `;`. |
 
 ## Building
 

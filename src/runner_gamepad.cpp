@@ -2,6 +2,8 @@
 #include "input_blocking.hpp"
 #include <windows.h>
 #include <atomic>
+#include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <vector>
 
@@ -11,17 +13,20 @@ struct PadState { uint32_t buttons; float lt, rt, lx, ly, rx, ry; };
 using PadFn = bool(__stdcall*)(void*, PadState*);
 using KeyCountFn = uint32_t(__stdcall*)(void*);
 using KeyStateFn = uint32_t(__stdcall*)(void*, uint32_t, void*);
+using SdlButtonFn = bool(__cdecl*)(void*, int);
 struct Range { uintptr_t from, to; };
 
 shared::Log logger;
-std::atomic<uint32_t> injected, connected_calls, in_detour;
+std::atomic<uint32_t> injected, connected_calls, sdl_calls, in_detour, last_real_mask, last_runner_injected, last_sdl_injected;
 PadFn original_pad;
 KeyCountFn original_key_count;
 KeyStateFn original_key_state;
+SdlButtonFn original_sdl_button;
 uintptr_t* pad_slot;
 uintptr_t* key_count_slot;
 uintptr_t* key_state_slot;
-bool installed, table_checked;
+uintptr_t* sdl_button_slot;
+bool installed, table_checked, sdl_checked, sdl_installed;
 std::mutex block_mutex;
 InputBlock input_block;
 bool key_blocked() noexcept {
@@ -47,8 +52,17 @@ bool __stdcall pad_state(void* self, PadState* out) {
     const auto fn = original_pad;
     const bool ok = fn ? fn(self, out) : false;
     if (out) {
-        if (ok) connected_calls.fetch_add(1, std::memory_order_relaxed);
+        if (ok && connected_calls.fetch_add(1, std::memory_order_relaxed) == 0)
+            shared::log_if(logger, false, "ViseTweaks: runner controller reads connected");
         const auto buttons = injected.load(std::memory_order_acquire);
+        if (ok && out->buttons && last_real_mask.exchange(out->buttons) != out->buttons) {
+            char message[128]{};
+            std::snprintf(message, sizeof(message), "ViseTweaks: runner controller buttons=0x%08X", out->buttons);
+            shared::log_if(logger, false, message);
+        } else if (ok && !out->buttons) last_real_mask = 0;
+        if (buttons && last_runner_injected.exchange(buttons) != buttons) {
+            shared::log_if(logger, false, "ViseTweaks: runner controller read received synthetic buttons");
+        }
         bool blocked = false;
         {
             std::lock_guard lock(block_mutex);
@@ -68,6 +82,65 @@ bool __stdcall pad_state(void* self, PadState* out) {
     }
     in_detour.fetch_sub(1, std::memory_order_acq_rel);
     return ok;
+}
+bool __cdecl sdl_button(void* pad, int button) {
+    in_detour.fetch_add(1, std::memory_order_acq_rel);
+    const auto fn = original_sdl_button;
+    const auto real = fn ? fn(pad, button) : false;
+    if (sdl_calls.fetch_add(1, std::memory_order_relaxed) == 0)
+        shared::log_if(logger, false, "ViseTweaks: SDL controller button reads connected");
+    const auto buttons = injected.load(std::memory_order_acquire);
+    const auto synthetic = sdl_button_mask(button, buttons);
+    if (synthetic && last_sdl_injected.exchange(buttons) != buttons)
+        shared::log_if(logger, false, "ViseTweaks: SDL controller read received synthetic A/B");
+    in_detour.fetch_sub(1, std::memory_order_acq_rel);
+    return real || synthetic;
+}
+void install_sdl() {
+    if (sdl_checked) return;
+    const auto module = GetModuleHandleW(L"SDL3.dll");
+    if (!module) return;
+    sdl_checked = true;
+    const auto thunk = reinterpret_cast<uint8_t*>(GetProcAddress(module, "SDL_GetGamepadButton"));
+    if (!thunk || thunk[0] != 0x48 || thunk[1] != 0xFF || thunk[2] != 0x25) {
+        if (thunk) {
+            char message[160]{};
+            std::snprintf(message, sizeof(message),
+                          "ViseTweaks: SDL controller button thunk is already patched (%02X %02X %02X); using runner input",
+                          thunk[0], thunk[1], thunk[2]);
+            shared::log_if(logger, !installed, message);
+        }
+        return;
+    }
+    int32_t displacement = 0;
+    std::memcpy(&displacement, thunk + 3, sizeof(displacement));
+    const auto address = reinterpret_cast<uintptr_t>(thunk) + 7 + displacement;
+    const auto base = reinterpret_cast<uintptr_t>(module);
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(module);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE || address < base ||
+        address + sizeof(uintptr_t) > base + nt->OptionalHeader.SizeOfImage) return;
+    sdl_button_slot = reinterpret_cast<uintptr_t*>(address);
+    DWORD old = 0;
+    if (!VirtualProtect(sdl_button_slot, sizeof(*sdl_button_slot), PAGE_READWRITE, &old)) {
+        sdl_button_slot = nullptr;
+        shared::log_if(logger, true, "ViseTweaks: could not protect SDL controller button slot");
+        return;
+    }
+    original_sdl_button = reinterpret_cast<SdlButtonFn>(*sdl_button_slot);
+    if (!original_sdl_button || InterlockedCompareExchangePointer(
+            reinterpret_cast<void* volatile*>(sdl_button_slot),
+            reinterpret_cast<void*>(&sdl_button), reinterpret_cast<void*>(original_sdl_button)) !=
+        reinterpret_cast<void*>(original_sdl_button)) {
+        VirtualProtect(sdl_button_slot, sizeof(*sdl_button_slot), old, &old);
+        sdl_button_slot = nullptr; original_sdl_button = nullptr;
+        shared::log_if(logger, true, "ViseTweaks: SDL controller button slot changed during installation");
+        return;
+    }
+    VirtualProtect(sdl_button_slot, sizeof(*sdl_button_slot), old, &old);
+    sdl_installed = true;
+    shared::log_if(logger, false, "ViseTweaks: SDL controller button hook installed");
 }
 bool in_code(uintptr_t p, const std::vector<Range>& ranges) {
     for (const auto& r : ranges) if (p >= r.from && p < r.to) return true;
@@ -138,7 +211,27 @@ void install_table() {
 }
 
 void stop_patch() {
-    if (!pad_slot) return;
+    if (sdl_button_slot) {
+        DWORD old = 0;
+        if (VirtualProtect(sdl_button_slot, sizeof(*sdl_button_slot), PAGE_READWRITE, &old)) {
+            if (InterlockedCompareExchangePointer(reinterpret_cast<void* volatile*>(sdl_button_slot),
+                    reinterpret_cast<void*>(original_sdl_button), reinterpret_cast<void*>(&sdl_button)) !=
+                reinterpret_cast<void*>(&sdl_button))
+                shared::log_if(logger, true, "ViseTweaks: SDL controller button slot changed; leaving it untouched");
+            VirtualProtect(sdl_button_slot, sizeof(*sdl_button_slot), old, &old);
+        } else shared::log_if(logger, true, "ViseTweaks: could not restore SDL controller button slot");
+        sdl_button_slot = nullptr; original_sdl_button = nullptr; sdl_installed = false;
+    }
+    if (!pad_slot) {
+        if (in_detour.load(std::memory_order_acquire)) {
+            const auto until = shared::tick_ms() + 2000;
+            while (in_detour.load(std::memory_order_acquire) && shared::tick_ms() < until) Sleep(1);
+            if (in_detour.load(std::memory_order_acquire) &&
+                shared::module_for(reinterpret_cast<const void*>(&sdl_button), true))
+                shared::log_if(logger, true, "ViseTweaks: an SDL controller call outlived shutdown; module pinned for process safety");
+        }
+        return;
+    }
     if (key_count_slot && key_state_slot) {
         DWORD old = 0;
         if (VirtualProtect(key_count_slot, 2 * sizeof(*key_count_slot), PAGE_READWRITE, &old)) {
@@ -175,16 +268,17 @@ void stop_patch() {
 }
 }
 void start(shared::Log log) noexcept {
-    logger = log; table_checked = false; injected = 0; connected_calls = 0;
+    logger = log; table_checked = sdl_checked = false; injected = 0; connected_calls = sdl_calls = 0;
+    last_real_mask = last_runner_injected = last_sdl_injected = 0;
     std::lock_guard lock(block_mutex);
     input_block.reset();
 }
 void stop() noexcept { injected = 0; block(false); stop_patch(); logger = nullptr; }
-void tick() noexcept { if (!installed) install_table(); }
-bool connected() noexcept { return installed; }
-bool has_reads() noexcept { return connected_calls.load() != 0; }
+void tick() noexcept { if (!installed) install_table(); if (!sdl_installed) install_sdl(); }
+bool connected() noexcept { return installed || sdl_installed; }
+bool has_reads() noexcept { return connected_calls.load() != 0 || sdl_calls.load() != 0; }
 void press(uint32_t buttons) noexcept { injected = buttons; }
-void release() noexcept { injected = 0; }
+void release() noexcept { injected = 0; last_runner_injected = last_sdl_injected = 0; }
 void block(bool on) noexcept {
     std::lock_guard lock(block_mutex);
     if (on) input_block.start();

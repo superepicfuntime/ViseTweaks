@@ -108,13 +108,19 @@ void poll_pause_save() {
 
 int32_t VISE_CALL quit_selection(void*, vise_handle_t) noexcept {
     if (!config::current().quit || quitting.load()) return 1;
+    shared::log(VISE_LOG_INFO, "ViseTweaks: Quit selected");
     release_save_ui();
     {
         std::lock_guard lock(pause_mutex);
         pause_save_active = false;
     }
-    if (!quitting.exchange(true) && !vt::desktop::quit()) {
+    if (quitting.exchange(true)) return 1;
+    notice::show(notice::Message::QuitStarted);
+    if (config::current().block_input) vt::input::block(true);
+    if (!vt::desktop::quit()) {
         quitting = false;
+        vt::input::block(false);
+        notice::clear(notice::Message::QuitStarted);
         notice::show(notice::Message::QuitFailed);
     }
     return 1;

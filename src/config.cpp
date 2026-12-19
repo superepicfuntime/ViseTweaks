@@ -14,20 +14,20 @@
 namespace vt::config {
 namespace {
 Settings settings;
-constexpr int config_version = 1;
+constexpr int config_version = 2;
 struct Option { const char* key; const char* section; const char* name; const char* fallback; };
 constexpr Option options[] = {
-    {"quit", "pausemenu", "Quit", "true"},
-    {"saveandquit", "pausemenu", "SaveAndQuit", "true"},
-    {"quiticon", "pausemenu", "QuitIcon", "quit"},
-    {"saveandquiticon", "pausemenu", "SaveAndQuitIcon", "game"},
-    {"startupskip", "startup", "StartupSkip", "true"},
-    {"startupkeyboardfallback", "startup", "StartupKeyboardFallback", "true"},
-    {"controllercursor", "input", "ControllerCursor", "true"},
-    {"blockinputwhilesaving", "input", "BlockInputWhileSaving", "true"},
-    {"savingprompt", "saving", "SavingPrompt", "true"},
-    {"pausesave", "advanced", "PauseSave", "true"},
-    {"savedirectory", "advanced", "SaveDirectory", ""},
+    {"quit", "pausemenu", "quit", "true"},
+    {"saveandquit", "pausemenu", "save_and_quit", "true"},
+    {"quiticon", "pausemenu", "quit_icon", "quit"},
+    {"saveandquiticon", "pausemenu", "save_and_quit_icon", "game"},
+    {"startupskip", "startup", "startup_skip", "true"},
+    {"startupkeyboardfallback", "startup", "startup_keyboard_fallback", "true"},
+    {"controllercursor", "input", "controller_cursor", "true"},
+    {"blockinputwhilesaving", "input", "block_input_while_saving", "true"},
+    {"savingprompt", "saving", "saving_prompt", "true"},
+    {"pausesave", "advanced", "pause_save", "true"},
+    {"savedirectory", "advanced", "save_directory", ""},
 };
 struct Parsed {
     int version = 0;
@@ -45,6 +45,11 @@ std::string lower(std::string value) {
     std::transform(value.begin(), value.end(), value.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return value;
+}
+std::string normalized_key(std::string_view value) {
+    auto key = lower(trim(value));
+    key.erase(std::remove(key.begin(), key.end(), '_'), key.end());
+    return key;
 }
 bool boolean(std::string_view value, bool& out) {
     const auto key = lower(trim(value));
@@ -98,13 +103,22 @@ bool known_section(std::string_view section) {
     return section.empty() || section == "visetweaks" || section == "pausemenu" ||
            section == "startup" || section == "input" || section == "saving" || section == "advanced";
 }
+const char* section_name(std::string_view section) {
+    if (section == "visetweaks") return "vise_tweaks";
+    if (section == "pausemenu") return "pause_menu";
+    if (section == "startup") return "startup";
+    if (section == "input") return "input";
+    if (section == "saving") return "saving";
+    if (section == "advanced") return "advanced";
+    return "unrecognized";
+}
 bool apply_setting(Settings& out, const std::string& key, const std::string& value,
          const std::filesystem::path& base, bool& ok) {
     if (key == "savedirectory") {
         const auto raw = without_comment(value);
         if (raw.empty()) { out.save_directory.clear(); return true; }
         std::wstring path;
-        if (!to_wide(raw, path)) { warn("ViseTweaks: invalid UTF-8 in SaveDirectory; keeping the default"); ok = false; return false; }
+        if (!to_wide(raw, path)) { warn("ViseTweaks: invalid UTF-8 in save_directory; keeping the default"); ok = false; return false; }
         out.save_directory = path;
         // Relative paths belong to the INI, not the game's working directory.
         if (out.save_directory.is_relative()) out.save_directory = (base / out.save_directory).lexically_normal();
@@ -148,44 +162,45 @@ std::string render(const Parsed& parsed) {
     out << "; ViseTweaks configuration. Keep this file beside ViseTweaks.asi.\n"
         << "; Restart the game after editing. Boolean values accept true/false, 1/0, yes/no, or on/off.\n"
         << "; Older INIs are upgraded automatically; existing settings are preserved.\n\n"
-        << "[ViseTweaks]\n"
+        << "[vise_tweaks]\n"
         << "; Configuration format version. Do not change this unless instructed.\n"
-        << "ConfigVersion=" << config_version << "\n\n"
-        << "[PauseMenu]\n"
+        << "config_version=" << config_version << "\n\n"
+        << "[pause_menu]\n"
         << "; Add the native Quit row to the pause menu. It closes without confirmation;\n"
         << "; unsaved progress can be lost.\n"
-        << "Quit=" << value(parsed, "quit") << "\n"
+        << "quit=" << value(parsed, "quit") << "\n"
         << "; Add the native Save and Quit row. It verifies the save before closing the game.\n"
-        << "SaveAndQuit=" << value(parsed, "saveandquit") << "\n"
+        << "save_and_quit=" << value(parsed, "saveandquit") << "\n"
         << "; Stock icons for each row: default, settings, map, game, store, help, photo, quit.\n"
         << "; Default keeps the cloned Settings icon. Older VISE cores also keep that icon.\n"
-        << "QuitIcon=" << value(parsed, "quiticon") << "\n"
+        << "quit_icon=" << value(parsed, "quiticon") << "\n"
         << "; The Game icon is used for Save and Quit; there is no verified stock Save icon.\n"
-        << "SaveAndQuitIcon=" << value(parsed, "saveandquiticon") << "\n\n"
-        << "[Startup]\n"
+        << "save_and_quit_icon=" << value(parsed, "saveandquiticon") << "\n\n"
+        << "[startup]\n"
         << "; Skip the title screen while the game window is focused. It does not run in the background.\n"
-        << "StartupSkip=" << value(parsed, "startupskip") << "\n"
-        << "; Send Shift if controller input is unavailable. This only applies when StartupSkip is enabled.\n"
-        << "StartupKeyboardFallback=" << value(parsed, "startupkeyboardfallback") << "\n\n"
-        << "[Input]\n"
+        << "startup_skip=" << value(parsed, "startupskip") << "\n"
+        << "; Send Shift, Enter, or Space only when controller input cannot be read.\n"
+        << "; This only applies when startup_skip is enabled.\n"
+        << "startup_keyboard_fallback=" << value(parsed, "startupkeyboardfallback") << "\n\n"
+        << "[input]\n"
         << "; Hide the cursor for controller input and restore it for keyboard/mouse input.\n"
-        << "ControllerCursor=" << value(parsed, "controllercursor") << "\n"
-        << "; Block controller and keyboard input while saving and closing. The mod's own\n"
+        << "controller_cursor=" << value(parsed, "controllercursor") << "\n"
+        << "; Block controller and keyboard input while saving and closing, including Quit. The mod's own\n"
         << "; controller-B fallback still works; input is restored if saving or closing fails.\n"
-        << "BlockInputWhileSaving=" << value(parsed, "blockinputwhilesaving") << "\n\n"
-        << "[Saving]\n"
-        << "; Show the centered saving prompt until the game closes. Failure messages are always shown.\n"
-        << "SavingPrompt=" << value(parsed, "savingprompt") << "\n\n"
-        << "[Advanced]\n"
+        << "block_input_while_saving=" << value(parsed, "blockinputwhilesaving") << "\n\n"
+        << "[saving]\n"
+        << "; Show the centered saving and quitting prompts until the game closes. Failure messages are always shown.\n"
+        << "saving_prompt=" << value(parsed, "savingprompt") << "\n\n"
+        << "[advanced]\n"
         << "; Try the optional matching VISE core save bridge. False, or an unavailable bridge,\n"
         << "; uses controller B to leave the pause menu before requesting the save.\n"
-        << "PauseSave=" << value(parsed, "pausesave") << "\n"
+        << "pause_save=" << value(parsed, "pausesave") << "\n"
         << "; Leave empty for automatic runner save discovery. Set an explicit saves directory if\n"
         << "; discovery is ambiguous. Relative paths resolve beside this INI. Quote paths containing\n"
         << "; spaces, #, or ;. The mod never modifies save files itself.\n"
-        << "SaveDirectory=" << value(parsed, "savedirectory") << "\n";
+        << "save_directory=" << value(parsed, "savedirectory") << "\n";
     if (!parsed.archived.empty()) {
-        out << "\n[Unrecognized]\n"
+        out << "\n[unrecognized]\n"
             << "; Values not recognized by this version are kept here for reference.\n";
         for (const auto& line : parsed.archived) out << line << "\n";
     }
@@ -254,7 +269,10 @@ bool load(const std::filesystem::path& path) noexcept {
         if (line.front() == '[') {
             const auto end = line.find(']');
             if (end == std::string::npos) { warn("ViseTweaks: invalid INI section; using defaults for that section"); ok = false; continue; }
-            section = lower(trim(line.substr(1, end - 1)));
+            const auto spelling = trim(line.substr(1, end - 1));
+            section = normalized_key(spelling);
+            if ((known_section(section) || section == "unrecognized") &&
+                spelling != section_name(section)) parsed.rewrite = true;
             if (!known_section(section) && section != "unrecognized") {
                 warn("ViseTweaks: unknown INI section: " + section);
                 parsed.archived.push_back("; Original section: [" + section + "]");
@@ -265,19 +283,20 @@ bool load(const std::filesystem::path& path) noexcept {
         if (section == "unrecognized") { parsed.archived.push_back(line); continue; }
         const auto equal = line.find('=');
         if (equal == std::string::npos) { warn("ViseTweaks: invalid INI line; expected key=value"); ok = false; continue; }
-        const auto key = lower(trim(line.substr(0, equal)));
+        const auto spelling = trim(line.substr(0, equal));
+        const auto key = normalized_key(spelling);
         const auto raw = trim(line.substr(equal + 1));
         if (key == "configversion" && (section.empty() || section == "visetweaks")) {
             const auto text = without_comment(raw);
             int version = 0;
             const auto result = std::from_chars(text.data(), text.data() + text.size(), version);
             if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || version < 0) {
-                warn("ViseTweaks: invalid ConfigVersion; treating the file as legacy");
-                parsed.archived.push_back("; Previous invalid ConfigVersion: " + raw);
+                warn("ViseTweaks: invalid config_version; treating the file as legacy");
+                parsed.archived.push_back("; Previous invalid config_version: " + raw);
                 ok = false;
             } else parsed.version = version;
             parsed.saw_version = true;
-            if (section.empty()) parsed.rewrite = true;
+            if (section.empty() || spelling != "config_version") parsed.rewrite = true;
             continue;
         }
         const auto* item = option(key);
@@ -294,7 +313,7 @@ bool load(const std::filesystem::path& path) noexcept {
         }
         if (apply_setting(settings, key, raw, base, ok)) parsed.values[key] = raw;
         else parsed.archived.push_back("; Previous invalid value for " + std::string(item->name) + ": " + raw);
-        if (section != item->section) parsed.rewrite = true;
+        if (section != item->section || spelling != item->name) parsed.rewrite = true;
     }
     if (file.bad()) { warn("ViseTweaks: could not finish reading ViseTweaks.ini"); ok = false; }
     file.close();

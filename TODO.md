@@ -1,0 +1,4 @@
+- Investigate increasing speed of in-game showers
+    - Currently it takes too long to complete, affecting gameplay flow.
+    - Consider reducing the duration or adding a fast-forward option.
+    - Consider adding a skip or quick-complete option for players who want to bypass the shower animation.

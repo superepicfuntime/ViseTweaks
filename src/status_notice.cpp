@@ -14,7 +14,7 @@ std::atomic<int64_t> deadline;
 void reset() noexcept { current = Message::None; deadline = 0; }
 void show(Message message) noexcept {
     const auto now = shared::now_ms();
-    if (message == Message::SaveStarted) {
+    if (message == Message::SaveStarted || message == Message::QuitStarted) {
         if (!config::current().saving_prompt) return;
         deadline = 0;
         current = message;
@@ -27,7 +27,7 @@ void clear(Message message) noexcept {
     auto expected = message;
     if (current.compare_exchange_strong(expected, Message::None)) deadline = 0;
 }
-void draw_saving(const vise_draw_api_v1* draw) noexcept {
+void draw_progress(const vise_draw_api_v1* draw, Message message) noexcept {
     const float vw = draw->viewport_width, vh = draw->viewport_height;
     const float scale = std::min(vw / 1920.0f, vh / 1080.0f);
     const float unit = std::max(0.65f, std::min(1.5f, scale));
@@ -40,8 +40,9 @@ void draw_saving(const vise_draw_api_v1* draw) noexcept {
     if (draw->draw_rect_outline)
         draw->draw_rect_outline(draw->ctx, x, y, box_width, box_height, 0.72f, 0.76f, 0.85f, 0.65f, 4.0f * unit, unit);
     draw->draw_rect(draw->ctx, x, y, accent, box_height, 0.82f, 0.18f, 0.40f, 1.0f, 2.0f * unit);
-    const auto title = vise::view("Saving game...");
-    const auto subtitle = vise::view("The game will close after saving.");
+    const auto title = vise::view(message == Message::QuitStarted ? "Quitting game..." : "Saving game...");
+    const auto subtitle = vise::view(message == Message::QuitStarted
+        ? "The game will close shortly." : "The game will close after saving.");
     const float title_size = std::min(36.0f * unit, box_height * 0.29f);
     const float subtitle_size = std::min(23.0f * unit, box_height * 0.20f);
     if (draw->size >= offsetof(vise_draw_api_v1, measure_text_px) + sizeof(draw->measure_text_px) &&
@@ -74,8 +75,9 @@ void draw(const vise_draw_api_v1* draw) noexcept {
         !draw->draw_rect || !draw->draw_text || !draw->measure_text ||
         !std::isfinite(draw->viewport_width) || !std::isfinite(draw->viewport_height) ||
         draw->viewport_width <= 0 || draw->viewport_height <= 0) return;
-    if (current_notice != Message::SaveStarted && shared::now_ms() >= deadline.load()) return;
-    if (current_notice == Message::SaveStarted) { draw_saving(draw); return; }
+    const bool progress = current_notice == Message::SaveStarted || current_notice == Message::QuitStarted;
+    if (!progress && shared::now_ms() >= deadline.load()) return;
+    if (progress) { draw_progress(draw, current_notice); return; }
     const char* message = current_notice == Message::SaveUnavailable
         ? "Save and Quit could not be verified\nThe game was not closed."
         : "Quit failed\nThe game is still running.";

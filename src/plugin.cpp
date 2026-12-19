@@ -8,6 +8,7 @@
 #include "status_notice.hpp"
 #include "version.hpp"
 #include <cstddef>
+#include <cstdio>
 
 namespace {
 vise_handle_t tick_handle, hud_handle;
@@ -39,6 +40,19 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api, vise_plugin_info_v1* info) {
     info->abi_minor = 5;
     shared::set_host(api);
     config::load(config::module_path());
+    const auto& settings = config::current();
+    char modules[320]{};
+    std::snprintf(modules, sizeof(modules),
+                  "ViseTweaks: modules: quit=%s, save_and_quit=%s, startup_skip=%s, "
+                  "startup_keyboard_fallback=%s, controller_cursor=%s, saving_prompt=%s, "
+                  "block_input=%s, pause_save=%s",
+                  settings.quit ? "enabled" : "disabled", settings.save_and_quit ? "enabled" : "disabled",
+                  settings.startup_skip ? "enabled" : "disabled",
+                  settings.startup_keyboard_fallback ? "enabled" : "disabled",
+                  settings.controller_cursor ? "enabled" : "disabled",
+                  settings.saving_prompt ? "enabled" : "disabled",
+                  settings.block_input ? "enabled" : "disabled", settings.pause_save ? "enabled" : "disabled");
+    shared::log(VISE_LOG_INFO, modules);
     notice::reset();
     save_quit::reset();
     pause_menu::reset();

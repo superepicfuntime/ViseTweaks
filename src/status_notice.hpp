@@ -2,7 +2,7 @@
 #include <vise.hpp>
 
 namespace vt::notice {
-enum class Message { None, SaveUnavailable, QuitFailed, SaveStarted };
+enum class Message { None, SaveUnavailable, QuitFailed, SaveStarted, QuitStarted };
 void reset() noexcept;
 void show(Message message) noexcept;
 void clear(Message message) noexcept;

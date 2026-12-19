@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+- Restored native pause-row actions after syncing with upstream VISE and preserved compatibility with legacy icon descriptors.
+- Moved startup controller polling off the HUD so title-screen skip starts earlier; controller A remains primary.
+- Added a centered Quit prompt and input locking through shutdown, with input restored if closing fails.
+- Migrated INI keys and sections to snake_case (`config_version=2`) while preserving older values and backups.
+- Added startup logging for enabled and disabled modules and expanded regression tests for routing, input, and migration.
+
 ## 0.1.0
 
 - Added native pause-menu **Save and Quit** and **Quit** rows with controller navigation.
