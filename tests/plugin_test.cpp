@@ -1,4 +1,5 @@
 #include "game_quit.hpp"
+#include "background.hpp"
 #include "config.hpp"
 #include "input_module.hpp"
 #include "input_blocking.hpp"
@@ -8,6 +9,7 @@
 #include "save_and_quit.hpp"
 #include "save_files.hpp"
 #include "save_progress.hpp"
+#include "status_notice.hpp"
 #include "version.hpp"
 #include <vise.hpp>
 #include <vise_natives.hpp>
@@ -44,8 +46,12 @@ struct Fake {
     bool fail_hud = false;
     int quit_calls = 0;
     int back_calls = 0;
+    int fallback_ticks = 0;
     bool blocked = false;
     int desktop_stops = 0;
+    int platform_starts = 0, platform_stops = 0;
+    int background_starts = 0, background_stops = 0;
+    vt::notice::Message platform_message = vt::notice::Message::None;
     bool quit_result = true;
     bool native_save = false, busy = false;
     bool pause_bridge = false, pause_script = false, pause_manual = false, pause_busy = false;
@@ -225,6 +231,10 @@ void stop() noexcept { ++fake.desktop_stops; }
 bool quit() noexcept { ++fake.quit_calls; return fake.quit_result; }
 void check_timeout() noexcept {}
 }
+namespace vt::background {
+bool start() noexcept { ++fake.background_starts; return true; }
+void stop() noexcept { ++fake.background_stops; }
+}
 namespace vt::config {
 std::filesystem::path module_path() noexcept { return config_file; }
 }
@@ -232,8 +242,15 @@ namespace vt::input {
 bool start(vt::shared::Log) noexcept { return true; }
 void stop() noexcept {}
 void tick() noexcept {}
+void tick_fallback() noexcept { ++fake.fallback_ticks; }
 void request_back() noexcept { ++fake.back_calls; }
 void block(bool on) noexcept { fake.blocked = on; }
+}
+namespace vt::notice {
+bool platform_start() noexcept { ++fake.platform_starts; return true; }
+void platform_stop() noexcept { ++fake.platform_stops; fake.platform_message = Message::None; }
+void platform_show(Message message) noexcept { fake.platform_message = message; }
+void platform_hide() noexcept { fake.platform_message = Message::None; }
 }
 namespace vt::pause {
 bool enabled() noexcept { return vt::config::current().pause_save; }
@@ -348,8 +365,12 @@ int main() {
     vise_plugin_info_v1 info{};
 
     fake.fail_hud = true;
-    REQUIRE(vise_plugin_init(&host, &info) == VISE_ERR_UNAVAILABLE);
-    REQUIRE(fake.desktop_stops == 1);
+    REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
+    REQUIRE(fake.last_log == "ViseTweaks: HUD unavailable; using the fallback prompt window");
+    REQUIRE(fake.platform_starts == 1);
+    REQUIRE(fake.background_starts == 1);
+    vise_plugin_shutdown(&host);
+    REQUIRE(fake.desktop_stops == 1 && fake.platform_stops == 1 && fake.background_stops == 1);
     fake.fail_hud = false;
     REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
     REQUIRE(fake.last_log.find("modules: quit=enabled, save_and_quit=enabled, startup_skip=enabled") != std::string::npos);
@@ -359,6 +380,8 @@ int main() {
     REQUIRE(info.abi_major == 1 && info.abi_minor == 5);
     REQUIRE(vise_plugin_init(&host, &info) == VISE_ERR_ALREADY_REGISTERED);
     REQUIRE(fake.tick && fake.hud);
+    REQUIRE(fake.platform_starts == 2);
+    REQUIRE(fake.background_starts == 2);
 
     fake.pause_available = false;
     fake.tick(nullptr, 0.1);
@@ -411,6 +434,7 @@ int main() {
     fake.tick(nullptr, 0.1);
     REQUIRE(fake.last_log == "ViseTweaks: save was not verified; the game was not closed");
     REQUIRE(!fake.blocked);
+    REQUIRE(fake.fallback_ticks > 0);
     fake.box_count = 0;
     fake.hud(nullptr, &draw);
     REQUIRE(fake.drawn == "Save and Quit could not be verified\nThe game was not closed.");
@@ -509,18 +533,22 @@ int main() {
     REQUIRE(fake.save(nullptr, {4, 1}) == 1);
     REQUIRE(fake.blocked);
     REQUIRE(fake.back_calls == 0);
+    fake.tick(nullptr, 0.1);
     fake.hud(nullptr, &draw);
     REQUIRE(fake.drawn == "Saving game...\nThe game will close after saving.");
     fake.pause_busy = true;
     ++fake.pause_writes;
     { std::ofstream file(story / L"0"); file << "new-data"; }
     std::this_thread::sleep_for(std::chrono::milliseconds(550));
+    fake.tick(nullptr, 0.1);
     fake.hud(nullptr, &draw);
     fake.pause_busy = false;
     std::this_thread::sleep_for(std::chrono::milliseconds(550));
+    fake.tick(nullptr, 0.1);
     fake.hud(nullptr, &draw);
     REQUIRE(fake.quit_calls == 0);
     std::this_thread::sleep_for(std::chrono::milliseconds(1600));
+    fake.tick(nullptr, 0.1);
     fake.hud(nullptr, &draw);
     REQUIRE(fake.quit_calls == 1 && fake.back_calls == 0);
     REQUIRE(fake.blocked);
@@ -544,12 +572,15 @@ int main() {
     ++fake.pause_writes;
     { std::ofstream file(story / L"0"); file << "new-data"; }
     std::this_thread::sleep_for(std::chrono::milliseconds(550));
+    fake.tick(nullptr, 0.1);
     fake.hud(nullptr, &draw);
     fake.pause_busy = false;
     std::this_thread::sleep_for(std::chrono::milliseconds(550));
+    fake.tick(nullptr, 0.1);
     fake.hud(nullptr, &draw);
     REQUIRE(fake.quit_calls == 0 && fake.blocked);
     std::this_thread::sleep_for(std::chrono::milliseconds(1600));
+    fake.tick(nullptr, 0.1);
     fake.hud(nullptr, &draw);
     REQUIRE(fake.quit_calls == 1 && !fake.blocked);
     REQUIRE(fake.drawn == "Quit failed\nThe game is still running.");
@@ -567,12 +598,46 @@ int main() {
     REQUIRE(fake.save(nullptr, {4, 1}) == 1);
     REQUIRE(fake.back_calls == 0);
     REQUIRE(fake.blocked);
+    fake.tick(nullptr, 0.1);
     fake.hud(nullptr, &draw);
     REQUIRE(fake.back_calls == 1 && fake.quit_calls == 0);
     REQUIRE(fake.blocked);
     REQUIRE(fake.quit(nullptr, {3, 1}) == 1);
     REQUIRE(fake.blocked);
     vise_plugin_shutdown(&host);
+    std::filesystem::remove_all(temp);
+    fake = {};
+    fake.ordering = false;
+    fake.pause_bridge = true;
+    fake.pause_script = true;
+    fake.fail_hud = true;
+    std::filesystem::create_directories(story);
+    { std::ofstream file(story / L"0"); file << "old"; }
+    REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
+    REQUIRE(!fake.hud);
+    fake.tick(nullptr, 0.1);
+    REQUIRE(fake.save(nullptr, {4, 1}) == 1);
+    REQUIRE(fake.blocked && fake.back_calls == 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(550));
+    vt::save_quit::background();
+    vt::notice::tick();
+    REQUIRE(fake.platform_message == vt::notice::Message::SaveStarted);
+    fake.pause_busy = true;
+    ++fake.pause_writes;
+    { std::ofstream file(story / L"0"); file << "new-data"; }
+    std::this_thread::sleep_for(std::chrono::milliseconds(550));
+    vt::save_quit::background();
+    vt::notice::tick();
+    fake.pause_busy = false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(550));
+    vt::save_quit::background();
+    REQUIRE(fake.quit_calls == 0 && fake.blocked);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1600));
+    vt::save_quit::background();
+    REQUIRE(fake.quit_calls == 1 && fake.blocked);
+    REQUIRE(fake.platform_message == vt::notice::Message::SaveStarted);
+    vise_plugin_shutdown(&host);
+    REQUIRE(fake.platform_message == vt::notice::Message::None);
     std::filesystem::remove_all(temp);
     vt::input::Title title;
     vt::gamepad::InputBlock blocking;

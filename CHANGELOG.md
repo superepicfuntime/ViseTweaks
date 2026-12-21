@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+## 0.1.2
+
+- Save and Quit now polls and sends its controller fallback independently of script ticks and HUD frames, so it does not hang while the native pause menu is open or VISE's in-process HUD is unavailable.
+- Added a separate click-through Windows prompt when HUD frames stop, including Steam-overlay launches. The HUD remains preferred when available.
+
 ## 0.1.1
 
 - Restored native pause-row actions after syncing with upstream VISE and preserved compatibility with legacy icon descriptors.

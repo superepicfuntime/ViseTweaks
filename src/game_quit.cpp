@@ -24,7 +24,7 @@ void stop() noexcept {
 void check_timeout() noexcept {
     const auto deadline = close_deadline.load();
     if (deadline && shared::tick_ms() >= deadline) {
-        // The watchdog is deliberately HUD-driven; it cannot run once rendering stops.
+        // The background worker also runs while the game is paused.
         shared::log_if(logger, true, "ViseTweaks: the game did not close; ending the process");
         ExitProcess(0);
     }

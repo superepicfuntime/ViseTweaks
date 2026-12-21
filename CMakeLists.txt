@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(ViseTweaks VERSION 0.1.1
+project(ViseTweaks VERSION 0.1.2
     DESCRIPTION "Native pause-menu and controller tweaks for GTA VI"
     HOMEPAGE_URL "https://github.com/superepicfuntime/ViseTweaks"
     LANGUAGES CXX)
@@ -34,7 +34,7 @@ set(VISE_TWEAKS_COMMON
 
 add_library(ViseTweaks MODULE
     src/plugin.cpp ${VISE_TWEAKS_COMMON}
-    src/game_quit.cpp src/input_module.cpp src/game_window.cpp
+    src/game_quit.cpp src/input_module.cpp src/game_window.cpp src/notice_window.cpp src/background.cpp
     src/controller_cursor.cpp src/controller_state.cpp src/runner_gamepad.cpp
     src/pause_save_bridge.cpp src/config_path.cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/license.rc")
 target_include_directories(ViseTweaks PRIVATE "${VISE_SDK_INCLUDE_DIR}" src "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -68,6 +68,20 @@ target_compile_definitions(vise-tweaks-tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMA
 target_link_libraries(vise-tweaks-tests PRIVATE shell32)
 set_target_properties(vise-tweaks-tests PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded")
 add_test(NAME vise-tweaks COMMAND vise-tweaks-tests)
+add_executable(vise-tweaks-notice-tests tests/notice_window_test.cpp src/notice_window.cpp
+    src/game_window.cpp src/status_notice.cpp src/config.cpp src/config_path.cpp src/shared.cpp)
+target_include_directories(vise-tweaks-notice-tests PRIVATE "${VISE_SDK_INCLUDE_DIR}" src)
+target_compile_features(vise-tweaks-notice-tests PRIVATE cxx_std_20)
+target_compile_definitions(vise-tweaks-notice-tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(vise-tweaks-notice-tests PRIVATE user32 gdi32 shell32)
+set_target_properties(vise-tweaks-notice-tests PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded")
+add_test(NAME vise-tweaks-notice-window COMMAND vise-tweaks-notice-tests)
+add_executable(vise-tweaks-background-tests tests/background_test.cpp src/background.cpp)
+target_include_directories(vise-tweaks-background-tests PRIVATE "${VISE_SDK_INCLUDE_DIR}" src)
+target_compile_features(vise-tweaks-background-tests PRIVATE cxx_std_20)
+target_compile_definitions(vise-tweaks-background-tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+set_target_properties(vise-tweaks-background-tests PROPERTIES MSVC_RUNTIME_LIBRARY "MultiThreaded")
+add_test(NAME vise-tweaks-background COMMAND vise-tweaks-background-tests)
 add_test(NAME vise-tweaks-release COMMAND ${CMAKE_COMMAND}
     "-DARCHIVE=${VISE_TWEAKS_RELEASE_ARCHIVE}"
     "-DPLUGIN=$<TARGET_FILE:ViseTweaks>"
@@ -78,4 +92,6 @@ add_test(NAME vise-tweaks-release COMMAND ${CMAKE_COMMAND}
 if(MSVC)
     target_compile_options(ViseTweaks PRIVATE /W4 /WX /permissive-)
     target_compile_options(vise-tweaks-tests PRIVATE /W4 /WX /permissive-)
+    target_compile_options(vise-tweaks-notice-tests PRIVATE /W4 /WX /permissive-)
+    target_compile_options(vise-tweaks-background-tests PRIVATE /W4 /WX /permissive-)
 endif()

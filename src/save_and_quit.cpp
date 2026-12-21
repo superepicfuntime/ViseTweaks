@@ -199,7 +199,9 @@ void reset() noexcept {
     pause_baseline = fallback_baseline = 0;
 }
 void stop() noexcept { reset(); }
+void background() noexcept { poll_pause_save(); }
 void tick() noexcept {
+    background();
     if (save_queued.exchange(false) && saving.select(shared::now_ms())) {
         std::lock_guard lock(pause_mutex);
         fallback_pending = true;
@@ -217,5 +219,4 @@ void tick() noexcept {
     }
     process_tick();
 }
-void hud() noexcept { poll_pause_save(); }
 }

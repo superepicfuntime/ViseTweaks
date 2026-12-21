@@ -1,4 +1,5 @@
 #include "game_quit.hpp"
+#include "background.hpp"
 #include "config.hpp"
 #include "input_module.hpp"
 #include "pause_menu.hpp"
@@ -14,14 +15,16 @@ namespace {
 vise_handle_t tick_handle, hud_handle;
 
 void VISE_CALL on_tick(void*, double dt) {
+    vt::desktop::check_timeout();
+    vt::input::tick_fallback();
     vt::save_quit::tick();
     vt::pause_menu::tick(dt);
+    vt::notice::tick();
 }
 
 void VISE_CALL on_hud(void*, const vise_draw_api_v1* draw) {
     vt::desktop::check_timeout();
     vt::input::tick();
-    vt::save_quit::hud();
     vt::notice::draw(draw);
 }
 }
@@ -65,9 +68,18 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api, vise_plugin_info_v1* info) {
         shared::set_host(nullptr);
         return VISE_ERR_INTERNAL;
     }
+    if ((settings.quit || settings.save_and_quit) && !notice::platform_start())
+        shared::log(VISE_LOG_WARN, "ViseTweaks: could not start the fallback prompt window");
+    if ((settings.quit || settings.save_and_quit) && !background::start())
+        shared::log(VISE_LOG_WARN, "ViseTweaks: could not start the background save and prompt worker");
     auto status = api->register_hud(api->ctx, on_hud, nullptr, &hud_handle);
-    if (status != VISE_OK) {
+    if (status == VISE_ERR_NOT_SUPPORTED || status == VISE_ERR_UNAVAILABLE) {
+        shared::log(VISE_LOG_WARN, "ViseTweaks: HUD unavailable; using the fallback prompt window");
+        hud_handle = {};
+    } else if (status != VISE_OK) {
         shared::log(VISE_LOG_ERROR, "ViseTweaks: the status display could not be registered");
+        background::stop();
+        notice::platform_stop();
         input::stop();
         desktop::stop();
         shared::set_host(nullptr);
@@ -76,9 +88,11 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api, vise_plugin_info_v1* info) {
     status = api->register_tick(api->ctx, on_tick, nullptr, &tick_handle);
     if (status != VISE_OK) {
         shared::log(VISE_LOG_ERROR, "ViseTweaks: the registration tick could not be registered");
-        if (api->unregister_hud(api->ctx, hud_handle) != VISE_OK)
+        if (hud_handle.id && api->unregister_hud(api->ctx, hud_handle) != VISE_OK)
             shared::log(VISE_LOG_ERROR, "ViseTweaks: the status display could not be unregistered");
         hud_handle = {};
+        background::stop();
+        notice::platform_stop();
         input::stop();
         desktop::stop();
         shared::set_host(nullptr);
@@ -97,8 +111,10 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* api) {
     if (hud_handle.id)
         shared::report_unregister(api->unregister_hud(api->ctx, hud_handle),
                                   "ViseTweaks: could not remove status display");
+    background::stop();
     desktop::stop();
     input::stop();
+    notice::platform_stop();
     save::reset();
     save_quit::stop();
     tick_handle = {};

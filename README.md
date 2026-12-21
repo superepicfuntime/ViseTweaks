@@ -6,6 +6,8 @@ ViseTweaks adds useful options to the game's native pause menu and improves star
 
 **Compatibility:** The `main` branch currently requires [SuperEpicFuntime's VISE branch, `fix/native-pause-menu-and-save`](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) for the supported setup. The fork preserves native row actions when selecting icons; upstream VISE ABI 1.9 stock icons are used when the fork interface is unavailable. The Quit texture and native row ordering are fork extensions. Stock VISE has not been verified for the full mod.
 
+When Steam's overlay is active, VISE's automatic compatibility mode leaves the shared DXGI/D3D12 hooks untouched to avoid a loading-screen stall. ViseTweaks uses a separate, click-through Windows prompt when VISE's in-process HUD is unavailable. Save polling and controller fallback run independently of HUD frames and script ticks, so they continue while the native pause menu is open. Keep `frame_gen_compat = auto` (the default); `off` explicitly overrides that protection.
+
 ## Features
 
 - **Quit** shows a centered quitting prompt, blocks input while closing, and closes the game without confirmation. Unsaved progress can be lost.
@@ -14,7 +16,7 @@ ViseTweaks adds useful options to the game's native pause menu and improves star
 - **Startup skip** skips the title screen while the game is focused. It waits 0.1 seconds, retries every 0.5 seconds for up to 24 attempts, and does not run in the background. Controller A is primary; Shift, Enter, and Space are fallbacks only when controller input cannot be read.
 - **Controller cursor** hides the pointer when using a controller and restores it when using a keyboard or mouse.
 
-The main workflow was verified in-game, including native menu order and controller navigation, saving and persistence, the Quit and saving prompts with input locking, startup skip, and the default Quit and Game icons. Save-verification and close-request failure paths are covered by automated tests but have not been exercised in-game. The mod's messages are currently English-only.
+The main workflow was verified in-game, including native menu order and controller navigation, saving and persistence, the Quit and saving prompts with input locking, startup skip, and the default Quit and Game icons. The separate prompt shown when HUD frames stop was also verified in-game. Save-verification and close-request failure paths are covered by automated tests but have not been exercised in-game. The mod's messages are currently English-only.
 
 ## Installation
 

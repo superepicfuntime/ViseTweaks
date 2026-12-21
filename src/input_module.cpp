@@ -126,10 +126,21 @@ void block(bool on) noexcept {
     if (on && !config::current().block_input) return;
     gamepad::block(on);
 }
+void tick_fallback() noexcept {
+    const auto now = shared::tick_ms();
+    if (back_pending.load() && now >= next_back.load()) {
+        if (gamepad::connected()) {
+            gamepad::press(gamepad::button_b); back_until = now + 200; back_pending = false;
+            shared::log_if(logger, false, "ViseTweaks: sent controller B to resume the game for saving");
+        } else if (now >= next_back.load() + 2000) back_pending = false;
+    }
+    if (back_until.load() && now >= back_until.load()) { back_until = 0; gamepad::release(); }
+}
 void tick() noexcept {
     const auto now = shared::tick_ms();
     if (!running || now < next_tick) return;
     next_tick = now + 50;
+    tick_fallback();
     const auto& settings = config::current();
     if (!settings.startup_skip && !settings.controller_cursor && !settings.save_and_quit && !settings.quit) return;
     if ((!game || !IsWindow(game)) && now >= next_window) { game = window::find(); next_window = now + 1000; }
@@ -154,12 +165,5 @@ void tick() noexcept {
         if (title_flat) cursor::show(false);
         cursor::refresh();
     }
-    if (back_pending.load() && now >= next_back.load()) {
-        if (gamepad::connected()) {
-            gamepad::press(gamepad::button_b); back_until = now + 200; back_pending = false;
-            shared::log_if(logger, false, "ViseTweaks: sent controller B to resume the game for saving");
-        } else if (now >= next_back.load() + 2000) back_pending = false;
-    }
-    if (back_until.load() && now >= back_until.load()) { back_until = 0; gamepad::release(); }
 }
 }
