@@ -4,7 +4,7 @@ ViseTweaks adds useful options to the game's native pause menu and improves star
 
 **Author:** SuperEpicFuntime
 
-**Compatibility:** The `main` branch currently requires [SuperEpicFuntime's VISE branch, `fix/native-pause-menu-and-save`](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) for the supported setup. The fork preserves native row actions when selecting icons; upstream VISE ABI 1.9 stock icons are used when the fork interface is unavailable. The Quit texture and native row ordering are fork extensions. Stock VISE has not been verified for the full mod.
+**Compatibility:** Stock VISE 0.9.5 supports native pause rows, stock icons (including Quit), and the controller-B save fallback. The [optional VISE fork](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) adds explicit row ordering and a guarded direct pause-save bridge. Without it, row order follows registration order and Save and Quit uses controller B.
 
 When Steam's overlay is active, VISE's automatic compatibility mode leaves the shared DXGI/D3D12 hooks untouched to avoid a loading-screen stall. ViseTweaks uses a separate, click-through Windows prompt when VISE's in-process HUD is unavailable. Save polling and controller fallback run independently of HUD frames and script ticks, so they continue while the native pause menu is open. Keep `frame_gen_compat = auto` (the default); `off` explicitly overrides that protection.
 
@@ -20,7 +20,7 @@ The main workflow was verified in-game, including native menu order and controll
 
 ## Installation
 
-1. Install [the required VISE branch](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) for your game setup.
+1. Install stock VISE 0.9.5 or later. Use [the optional VISE fork](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) if you need explicit row ordering or the direct pause-save bridge.
 2. Put `ViseTweaks.asi` and `ViseTweaks.ini` together in the VISE plugins folder (normally `vodka\plugins`).
 3. Disable other mods that register a conflicting Quit row or handle the same startup/cursor features.
 4. Restart the game after installing or editing the INI.
@@ -37,7 +37,7 @@ Older INIs are upgraded automatically: existing values are preserved, missing op
 | --- | --- | --- |
 | `quit` | `true` | Adds the native Quit row. |
 | `save_and_quit` | `true` | Adds Save and Quit. It can be disabled independently of Quit. |
-| `quit_icon` | `quit` | Stock icon for Quit. Options: `default`, `settings`, `map`, `game`, `store`, `help`, `photo`, `quit`. The Quit texture needs the matching fork; older cores keep Settings. |
+| `quit_icon` | `quit` | Stock icon for Quit. Options: `default`, `settings`, `map`, `game`, `store`, `help`, `photo`, `quit`. Stock VISE 0.9.5 supports Quit; older cores fall back to Settings. |
 | `save_and_quit_icon` | `game` | Stock icon for Save and Quit; accepts the same options. Upstream ABI 1.9 supports the six stock rows; older cores keep Settings. |
 | `startup_skip` | `true` | Skips the focused title screen. |
 | `startup_keyboard_fallback` | `true` | Allows Shift, Enter, and Space only when controller input cannot be read. Requires `startup_skip`. |

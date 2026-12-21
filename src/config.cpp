@@ -172,7 +172,7 @@ std::string render(const Parsed& parsed) {
         << "; Add the native Save and Quit row. It verifies the save before closing the game.\n"
         << "save_and_quit=" << value(parsed, "saveandquit") << "\n"
         << "; Stock icons for each row: default, settings, map, game, store, help, photo, quit.\n"
-        << "; Default keeps the cloned Settings icon. Older VISE cores also keep that icon.\n"
+        << "; Default keeps the cloned Settings icon. Stock VISE 0.9.5 supports Quit; older cores fall back to Settings.\n"
         << "quit_icon=" << value(parsed, "quiticon") << "\n"
         << "; The Game icon is used for Save and Quit; there is no verified stock Save icon.\n"
         << "save_and_quit_icon=" << value(parsed, "saveandquiticon") << "\n\n"

@@ -17,9 +17,9 @@ struct LegacyEntry {
     void* user;
 };
 struct LegacyOrdered { LegacyEntry entry; int32_t order; };
-struct LegacyIcon { LegacyOrdered ordered; uint32_t icon; };
-static_assert(sizeof(LegacyEntry) == 48 && sizeof(LegacyOrdered) == 56 && sizeof(LegacyIcon) == 64);
-constexpr uint32_t ordered_flag = 1u, legacy_icon_flag = 2u, quit_texture_kind = 8u;
+static_assert(sizeof(LegacyEntry) == 48 && sizeof(LegacyOrdered) == 56);
+struct OrderedDesc { vise_pause_entry_desc_v1 entry; int32_t order; };
+constexpr uint32_t ordered_flag = 1u;
 
 vise_status_t capability(const char* name, int32_t& present) noexcept {
     const auto status = shared::host()->query_capability(shared::host()->ctx, vise::view(name), &present);
@@ -35,6 +35,7 @@ bool stock_icon(config::Icon icon, uint32_t& index) noexcept {
     case config::Icon::Store: index = 2; return true;
     case config::Icon::Help: index = 3; return true;
     case config::Icon::Photo: index = 4; return true;
+    case config::Icon::Quit: index = 6; return true;
     default: return false;
     }
 }
@@ -50,32 +51,6 @@ vise_status_t add_row(const char* label, vise_pause_select_fn callback, vise_han
     int32_t ordered = 0;
     auto status = capability("pause_menu_order", ordered);
     if (status != VISE_OK) return status;
-    int32_t legacy_icons = 0, quit_texture = 0;
-    status = capability("pause_menu_icon", legacy_icons);
-    if (status != VISE_OK) return status;
-    status = capability("pause_menu_quit_icon", quit_texture);
-    if (status != VISE_OK) return status;
-    if (legacy_icons && icon != config::Icon::Default) {
-        if (host->abi_minor < 11) {
-            LegacyEntry legacy{sizeof(LegacyEntry), 0, desc.label, callback, nullptr, nullptr};
-            LegacyIcon extended{};
-            extended.ordered.entry = legacy;
-            extended.ordered.entry.size = sizeof(extended);
-            extended.ordered.entry.flags = legacy_icon_flag | (ordered ? ordered_flag : 0u);
-            extended.ordered.order = ordered ? order : 0;
-            extended.icon = static_cast<uint32_t>(icon);
-            return host->register_pause_entry(host->ctx, reinterpret_cast<const vise_pause_entry_desc_v1*>(&extended), out);
-        }
-        struct Ordered { vise_pause_entry_desc_v1 entry; int32_t order; };
-        struct Icon { Ordered ordered; uint32_t icon; };
-        Icon extended{};
-        extended.ordered.entry = desc;
-        extended.ordered.entry.size = sizeof(extended);
-        extended.ordered.entry.flags = legacy_icon_flag | (ordered ? ordered_flag : 0u);
-        extended.ordered.order = ordered ? order : 0;
-        extended.icon = static_cast<uint32_t>(icon);
-        return host->register_pause_entry(host->ctx, &extended.ordered.entry, out);
-    }
     if (host->abi_minor < 11 && ordered) {
         LegacyEntry legacy{sizeof(LegacyEntry), 0, desc.label, callback, nullptr, nullptr};
         LegacyOrdered extended{legacy, order};
@@ -88,21 +63,32 @@ vise_status_t add_row(const char* label, vise_pause_select_fn callback, vise_han
         if (stock_icon(icon, index)) {
             desc.icon_kind = VISE_PAUSE_ICON_STOCK;
             desc.icon_index = index;
-        } else if (icon == config::Icon::Quit) {
-            if (quit_texture) desc.icon_kind = quit_texture_kind;
         }
     }
     if (ordered) {
-        struct Ordered { vise_pause_entry_desc_v1 entry; int32_t order; };
-        Ordered extended{};
+        OrderedDesc extended{};
         extended.entry = desc;
         extended.entry.size = sizeof(extended);
         extended.entry.flags = ordered_flag;
         extended.order = order;
-        return host->register_pause_entry(host->ctx, &extended.entry, out);
+        const auto result = host->register_pause_entry(host->ctx, &extended.entry, out);
+        if (icon == config::Icon::Quit && host->abi_minor == 9 &&
+            (result == VISE_ERR_INVALID_ARG || result == VISE_ERR_NOT_SUPPORTED)) {
+            extended.entry.icon_kind = VISE_PAUSE_ICON_DEFAULT;
+            extended.entry.icon_index = 0;
+            return host->register_pause_entry(host->ctx, &extended.entry, out);
+        }
+        return result;
     }
 #endif
-    return host->register_pause_entry(host->ctx, &desc, out);
+    const auto result = host->register_pause_entry(host->ctx, &desc, out);
+    if (icon == config::Icon::Quit && host->abi_minor == 9 &&
+        (result == VISE_ERR_INVALID_ARG || result == VISE_ERR_NOT_SUPPORTED)) {
+        desc.icon_kind = VISE_PAUSE_ICON_DEFAULT;
+        desc.icon_index = 0;
+        return host->register_pause_entry(host->ctx, &desc, out);
+    }
+    return result;
 }
 
 void register_rows() {

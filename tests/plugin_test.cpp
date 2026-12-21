@@ -33,6 +33,8 @@ extern "C" vise_status_t VISE_CALL vise_plugin_init(const vise_host_api_v1*, vis
 extern "C" void VISE_CALL vise_plugin_shutdown(const vise_host_api_v1*);
 
 namespace {
+constexpr uint32_t test_icon_game = 3, test_icon_help = 5, test_icon_quit = 7;
+struct OrderedDesc { vise_pause_entry_desc_v1 entry; int32_t order; };
 struct Fake {
     vise_tick_fn tick{};
     vise_hud_fn hud{};
@@ -40,7 +42,6 @@ struct Fake {
     vise_pause_select_fn save{};
     bool pause_available = true;
     bool ordering = true;
-    bool icons = true;
     bool quit_texture = true;
     bool fail_save = false;
     bool fail_hud = false;
@@ -99,14 +100,10 @@ vise_status_t VISE_CALL native(void*, uint64_t hash, vise_native_ctx_v1* call) {
 }
 vise_status_t VISE_CALL capability(void*, vise_str_view_t name, int32_t* present) {
     const auto value = vise::view(name);
-    if ((value == "pause_menu_order" && !fake.ordering) ||
-        (value == "pause_menu_icon" && !fake.icons) ||
-        (value == "pause_menu_quit_icon" && !fake.quit_texture))
+    if (value == "pause_menu_order" && !fake.ordering)
         return VISE_ERR_NOT_SUPPORTED;
     *present = (value == "pause_menu" && fake.pause_available) ||
-               (value == "pause_menu_order" && fake.ordering) ||
-               (value == "pause_menu_icon" && fake.icons) ||
-               (value == "pause_menu_quit_icon" && fake.quit_texture);
+               (value == "pause_menu_order" && fake.ordering);
     return VISE_OK;
 }
 vise_status_t VISE_CALL register_tick(void*, vise_tick_fn fn, void*, vise_handle_t* out) {
@@ -127,20 +124,16 @@ vise_status_t VISE_CALL add(void*, const vise_pause_entry_desc_v1* desc, vise_ha
     const auto expected_icon = label == "Quit" ? vt::config::current().quit_icon :
                                                  vt::config::current().save_icon;
     const auto minor = vt::shared::host()->abi_minor;
-    const bool legacy_icon = fake.icons && expected_icon != vt::config::Icon::Default;
-    const bool legacy_order = minor < 11 && fake.ordering && !legacy_icon;
-    if (legacy_icon && (desc->flags != (2u | (fake.ordering ? 1u : 0u)) ||
-                        desc->size != (minor < 11 ? 64u : sizeof(vise_pause_entry_icon_desc_v1))))
-        return VISE_ERR_INVALID_ARG;
+    const bool legacy_order = minor < 11 && fake.ordering;
     if (legacy_order && (desc->flags != 1u || desc->size != 56u))
         return VISE_ERR_INVALID_ARG;
-    if (!legacy_icon && !legacy_order && fake.ordering &&
-        (desc->flags != 1u || desc->size != sizeof(vise_pause_entry_ordered_desc_v1)))
+    if (!legacy_order && fake.ordering &&
+        (desc->flags != 1u || desc->size != sizeof(OrderedDesc)))
         return VISE_ERR_INVALID_ARG;
-    if (!legacy_icon && !legacy_order && !fake.ordering && (desc->flags != 0u || desc->size != 64u))
+    if (!legacy_order && !fake.ordering && (desc->flags != 0u || desc->size != 64u))
         return VISE_ERR_INVALID_ARG;
     if (desc->flags & 1u) {
-        const auto offset = minor < 11 ? 48u : offsetof(vise_pause_entry_ordered_desc_v1, order);
+        const auto offset = minor < 11 ? 48u : sizeof(vise_pause_entry_desc_v1);
         int32_t order = 0;
         std::memcpy(&order, reinterpret_cast<const uint8_t*>(desc) + offset, sizeof(order));
         if (order != (label == "Save and Quit" ? (std::numeric_limits<int32_t>::max)() - 1 :
@@ -148,10 +141,7 @@ vise_status_t VISE_CALL add(void*, const vise_pause_entry_desc_v1* desc, vise_ha
             return VISE_ERR_INVALID_ARG;
     }
     uint32_t icon = 0;
-    if (legacy_icon) {
-        const auto offset = minor < 11 ? 56u : offsetof(vise_pause_entry_icon_desc_v1, icon);
-        std::memcpy(&icon, reinterpret_cast<const uint8_t*>(desc) + offset, sizeof(icon));
-    } else if (!legacy_order && desc->size >= 64u) {
+    if (!legacy_order && desc->size >= 64u) {
         if (desc->icon_kind == VISE_PAUSE_ICON_STOCK) {
             switch (desc->icon_index) {
             case 0: icon = static_cast<uint32_t>(vt::config::Icon::Map); break;
@@ -160,13 +150,18 @@ vise_status_t VISE_CALL add(void*, const vise_pause_entry_desc_v1* desc, vise_ha
             case 3: icon = static_cast<uint32_t>(vt::config::Icon::Help); break;
             case 4: icon = static_cast<uint32_t>(vt::config::Icon::Photo); break;
             case 5: icon = static_cast<uint32_t>(vt::config::Icon::Settings); break;
+            case 6:
+                if (minor < 10 && !fake.quit_texture) return VISE_ERR_INVALID_ARG;
+                icon = static_cast<uint32_t>(vt::config::Icon::Quit); break;
             default: return VISE_ERR_INVALID_ARG;
             }
-        } else if (desc->icon_kind == VISE_PAUSE_ICON_QUIT_TEXTURE) icon = static_cast<uint32_t>(vt::config::Icon::Quit);
-        else if (desc->icon_kind != VISE_PAUSE_ICON_DEFAULT) return VISE_ERR_INVALID_ARG;
+        } else if (desc->icon_kind != VISE_PAUSE_ICON_DEFAULT) return VISE_ERR_INVALID_ARG;
     }
-    const auto expected = expected_icon == vt::config::Icon::Quit && !fake.quit_texture && !legacy_icon
+    const auto expected = expected_icon == vt::config::Icon::Quit && minor < 10 && !fake.quit_texture
         ? vt::config::Icon::Default : expected_icon;
+    if (expected_icon == vt::config::Icon::Quit && minor < 10 && !fake.quit_texture &&
+        desc->icon_kind == VISE_PAUSE_ICON_STOCK && desc->icon_index == 6u)
+        return VISE_ERR_INVALID_ARG;
     if (icon != static_cast<uint32_t>(expected)) return VISE_ERR_INVALID_ARG;
     fake.labels.emplace_back(label);
     if (label == "Quit") {
@@ -395,7 +390,7 @@ int main() {
     fake.fail_save = false;
     fake.tick(nullptr, 2.1);
     REQUIRE(fake.save);
-    REQUIRE(fake.quit_icon == VISE_PAUSE_ICON_QUIT && fake.save_icon == VISE_PAUSE_ICON_GAME);
+    REQUIRE(fake.quit_icon == test_icon_quit && fake.save_icon == test_icon_game);
 
     vise_draw_api_v1 draw{};
     draw.size = sizeof(draw);
@@ -751,31 +746,39 @@ int main() {
     REQUIRE(fake.drawn.empty());
     vise_plugin_shutdown(&host);
     fake = {};
-    fake.icons = false;
     fake.quit_texture = false;
     write_config("QuitIcon=quit\nSaveAndQuitIcon=game\n");
     REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
     fake.tick(nullptr, 0.1);
-    REQUIRE(fake.quit && fake.save && fake.quit_icon == 0 && fake.save_icon == VISE_PAUSE_ICON_GAME);
+    REQUIRE(fake.quit && fake.save && fake.quit_icon == test_icon_quit && fake.save_icon == test_icon_game);
     vise_plugin_shutdown(&host);
     fake = {};
-    fake.quit_texture = false;
-    host.abi_minor = 10;
-    write_config("QuitIcon=quit\nSaveAndQuitIcon=game\n");
-    REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
-    fake.tick(nullptr, 0.1);
-    REQUIRE(fake.quit && fake.save && fake.quit_icon == VISE_PAUSE_ICON_QUIT &&
-            fake.save_icon == VISE_PAUSE_ICON_GAME);
-    vise_plugin_shutdown(&host);
-    fake = {};
-    fake.icons = false;
     fake.quit_texture = false;
     fake.ordering = false;
     host.abi_minor = 10;
     write_config("QuitIcon=quit\nSaveAndQuitIcon=game\n");
     REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
     fake.tick(nullptr, 0.1);
-    REQUIRE(fake.quit && fake.save && fake.quit_icon == 0 && fake.save_icon == VISE_PAUSE_ICON_GAME);
+    REQUIRE(fake.quit && fake.save && fake.quit_icon == test_icon_quit &&
+            fake.save_icon == test_icon_game);
+    vise_plugin_shutdown(&host);
+    fake = {};
+    fake.ordering = false;
+    fake.quit_texture = false;
+    host.abi_minor = 9;
+    write_config("QuitIcon=quit\nSaveAndQuitIcon=game\n");
+    REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
+    fake.tick(nullptr, 0.1);
+    REQUIRE(fake.quit && fake.save && fake.quit_icon == 0 && fake.save_icon == test_icon_game);
+    vise_plugin_shutdown(&host);
+    fake = {};
+    fake.quit_texture = false;
+    fake.ordering = false;
+    host.abi_minor = 10;
+    write_config("QuitIcon=quit\nSaveAndQuitIcon=game\n");
+    REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
+    fake.tick(nullptr, 0.1);
+    REQUIRE(fake.quit && fake.save && fake.quit_icon == test_icon_quit && fake.save_icon == test_icon_game);
     vise_plugin_shutdown(&host);
     host.abi_minor = 11;
     fake = {};
@@ -783,7 +786,7 @@ int main() {
     write_config("QuitIcon=help\nSaveAndQuitIcon=default\n");
     REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
     fake.tick(nullptr, 0.1);
-    REQUIRE(fake.quit && fake.save && fake.quit_icon == VISE_PAUSE_ICON_HELP && fake.save_icon == 0);
+    REQUIRE(fake.quit && fake.save && fake.quit_icon == test_icon_help && fake.save_icon == 0);
     vise_plugin_shutdown(&host);
     std::filesystem::remove_all(config_dir);
     std::puts("PASS VISE lifecycle, native rows, safe save failure and quit");

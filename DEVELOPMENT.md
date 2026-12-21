@@ -2,7 +2,7 @@
 
 ViseTweaks is a standalone Windows C++20 VISE plugin. The project uses MSVC, Ninja, CMake 3.24+, and the VISE SDK headers; it does not build VISE itself.
 
-The `main` branch currently requires [SuperEpicFuntime's VISE branch, `fix/native-pause-menu-and-save`](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) for the supported setup. It provides native pause-row compatibility and ordering plus the optional direct pause-save bridge. If that export is unavailable, ViseTweaks uses the controller-B fallback. Stock VISE has not been verified for this branch.
+Stock VISE 0.9.5 provides native pause rows, stock icons (including Quit), and the controller-B save fallback. The [optional VISE fork](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save) adds explicit ordering and a guarded direct pause-save bridge. If that export is unavailable, ViseTweaks uses the controller-B fallback.
 
 ## Build and release
 
@@ -42,7 +42,7 @@ The plugin filename stays `ViseTweaks.asi` inside the release folder so the INI 
 - The close request is posted to the game window. The 10-second process watchdog, guarded pause-save polling, and controller-B fallback also run on an independent 50 ms worker: VISE script ticks and HUD frames can both stop while the native pause menu is open. Script natives still run only on script ticks after the fallback leaves pause.
 - The external prompt is a separate layered Windows window, shown only when no HUD frame has been received for 500 ms. Its state is checked by the independent worker; it does not take focus or input and is hidden when HUD drawing resumes.
 - The INI is loaded at plugin startup. Version 1 PascalCase keys and legacy unversioned files are upgraded to snake_case `config_version=2`: known values and relative save paths are preserved, missing options are added, and the prior file is backed up as `ViseTweaks.ini.v1.bak` or `.v0.bak`. Unknown values are retained under `[unrecognized]`; a newer configuration version is never overwritten. An empty `save_directory` uses automatic discovery.
-- The plugin requires VISE ABI 1.5, native pause rows, and the HUD/status surface. When ABI 1.9's optional `pause_menu_order` capability is present, Save and Quit appears before Quit, after default-priority mod rows. Older cores still register native rows without that optional ordering.
-- The fork's `pause_menu_icon` capability selects legacy icon descriptors to preserve native row actions; upstream ABI 1.9 exposes stock pause-row icons through `icon_kind` and `icon_index` when that fork capability is absent. The fork's `pause_menu_quit_icon` capability adds the stock Quit texture, which is not a stock row. Older fork layouts are still accepted for compatibility, and hosts without icon support retain Settings.
+- The plugin requires VISE ABI 1.5 and native pause rows; it handles unavailable HUD registration through its fallback prompt. When the optional `pause_menu_order` capability is present, Save and Quit appears before Quit, after default-priority mod rows. Stock cores use registration order without that capability.
+- Icons use upstream `icon_kind` and `icon_index`; Quit is stock index 6 on ABI 1.10. Older hosts that reject it fall back to Settings. No fork icon capability is needed.
 - Keep real save files out of tests. The suite uses temporary story-save directories and verifies read-only behavior there.
 - Keep native pause-menu rows and controller navigation; do not replace them with an overlay or keyboard-only implementation. Add focused tests to `tests/plugin_test.cpp` and keep MSVC `/W4 /WX` clean.

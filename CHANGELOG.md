@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Uses upstream stock pause icons, including Quit, without fork-specific icon capabilities. Stock VISE remains supported; the fork is optional for explicit row ordering and direct pause-save.
+
 ## 0.1.2
 
 - Save and Quit now polls and sends its controller fallback independently of script ticks and HUD frames, so it does not hang while the native pause menu is open or VISE's in-process HUD is unavailable.

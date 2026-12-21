@@ -4,9 +4,9 @@ This guide applies to the entire ViseTweaks directory. Read [DEVELOPMENT.md](DEV
 for architecture, versioned builds, packaging, and compatibility; it is the
 canonical technical reference.
 
-- The supported setup for `main` currently requires
-  [SuperEpicFuntime's VISE branch](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save).
-  It includes the optional direct pause-save bridge.
+- Prefer stock VISE APIs. The optional
+  [VISE fork](https://github.com/superepicfuntime/VISE/tree/fix/native-pause-menu-and-save)
+  provides explicit row ordering and the optional direct pause-save bridge.
 - Preserve native pause-menu rows and controller navigation. Do not replace
   them with an overlay or keyboard-only implementation.
 - VISE script natives belong on script ticks, not HUD or pause-selection
