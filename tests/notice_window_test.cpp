@@ -29,7 +29,7 @@ bool saving() {
 bool failed() {
     wchar_t title[160]{};
     return window() && GetWindowTextW(window(), title, 160) &&
-           std::wcscmp(title, L"Quit failed") == 0;
+           std::wcscmp(title, L"Quit Game failed") == 0;
 }
 }
 

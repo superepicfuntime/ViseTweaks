@@ -110,7 +110,7 @@ void register_rows() {
                          (std::numeric_limits<int32_t>::max)() - 1, settings.save_icon);
     const auto save_status = status;
     if (settings.quit && !quit_handle.id)
-        status = add_row("Quit", save_quit::on_quit, &quit_handle,
+        status = add_row("Quit Game", save_quit::on_quit, &quit_handle,
                          (std::numeric_limits<int32_t>::max)(), settings.quit_icon);
     if (save_status != VISE_OK) status = save_status;
     if (status != VISE_OK) {
@@ -137,7 +137,7 @@ void stop() noexcept {
     const auto* host = shared::host();
     if (quit_handle.id)
         shared::report_unregister(host->unregister_pause_entry(host->ctx, quit_handle),
-                                  "ViseTweaks: could not remove Quit row");
+                                  "ViseTweaks: could not remove Quit Game row");
     if (save_handle.id)
         shared::report_unregister(host->unregister_pause_entry(host->ctx, save_handle),
                                   "ViseTweaks: could not remove Save and Quit row");

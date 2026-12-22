@@ -121,7 +121,7 @@ vise_status_t VISE_CALL register_hud(void*, vise_hud_fn fn, void*, vise_handle_t
 vise_status_t VISE_CALL unregister_hud(void*, vise_handle_t) { return fake.unregister_status; }
 vise_status_t VISE_CALL add(void*, const vise_pause_entry_desc_v1* desc, vise_handle_t* out) {
     const auto label = vise::view(desc->label);
-    const auto expected_icon = label == "Quit" ? vt::config::current().quit_icon :
+    const auto expected_icon = label == "Quit Game" ? vt::config::current().quit_icon :
                                                  vt::config::current().save_icon;
     const auto minor = vt::shared::host()->abi_minor;
     const bool legacy_order = minor < 11 && fake.ordering;
@@ -164,7 +164,7 @@ vise_status_t VISE_CALL add(void*, const vise_pause_entry_desc_v1* desc, vise_ha
         return VISE_ERR_INVALID_ARG;
     if (icon != static_cast<uint32_t>(expected)) return VISE_ERR_INVALID_ARG;
     fake.labels.emplace_back(label);
-    if (label == "Quit") {
+    if (label == "Quit Game") {
         fake.quit_icon = icon;
         fake.quit = desc->on_select;
         *out = {3, 1};
@@ -386,7 +386,7 @@ int main() {
     fake.tick(nullptr, 2.1);
     REQUIRE(fake.quit && !fake.save);
     REQUIRE(fake.last_log == "ViseTweaks: could not register the enabled pause-menu rows");
-    REQUIRE(fake.labels == std::vector<std::string>({"Save and Quit", "Quit"}));
+    REQUIRE(fake.labels == std::vector<std::string>({"Save and Quit", "Quit Game"}));
     fake.fail_save = false;
     fake.tick(nullptr, 2.1);
     REQUIRE(fake.save);
@@ -450,7 +450,7 @@ int main() {
     REQUIRE(fake.quit_calls == 1);
     REQUIRE(!fake.blocked);
     fake.hud(nullptr, &draw);
-    REQUIRE(fake.drawn == "Quit failed\nThe game is still running.");
+    REQUIRE(fake.drawn == "Quit Game failed\nThe game is still running.");
     fake.quit_result = true;
     REQUIRE(fake.quit(nullptr, {3, 1}) == 1);
     REQUIRE(fake.blocked);
@@ -470,7 +470,7 @@ int main() {
     REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
     fake.tick(nullptr, 0.1);
     REQUIRE(fake.quit && fake.save);
-    REQUIRE(fake.labels == std::vector<std::string>({"Save and Quit", "Quit"}));
+    REQUIRE(fake.labels == std::vector<std::string>({"Save and Quit", "Quit Game"}));
     fake.unregister_status = VISE_ERR_UNAVAILABLE;
     vise_plugin_shutdown(&host);
     REQUIRE(fake.removed_rows == 2);
@@ -578,7 +578,7 @@ int main() {
     fake.tick(nullptr, 0.1);
     fake.hud(nullptr, &draw);
     REQUIRE(fake.quit_calls == 1 && !fake.blocked);
-    REQUIRE(fake.drawn == "Quit failed\nThe game is still running.");
+    REQUIRE(fake.drawn == "Quit Game failed\nThe game is still running.");
     vise_plugin_shutdown(&host);
     std::filesystem::remove_all(temp);
     fake = {};
@@ -730,7 +730,7 @@ int main() {
     REQUIRE(vise_plugin_init(&host, &info) == VISE_OK);
     fake.tick(nullptr, 0.1);
     REQUIRE(fake.quit && !fake.save);
-    REQUIRE(fake.labels == std::vector<std::string>({"Quit"}));
+    REQUIRE(fake.labels == std::vector<std::string>({"Quit Game"}));
     vise_plugin_shutdown(&host);
     fake = {};
     fake.pause_bridge = true;

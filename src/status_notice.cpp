@@ -17,7 +17,7 @@ const char* title(Message message) noexcept {
     case Message::SaveStarted: return "Saving game...";
     case Message::QuitStarted: return "Quitting game...";
     case Message::SaveUnavailable: return "Save and Quit could not be verified";
-    case Message::QuitFailed: return "Quit failed";
+    case Message::QuitFailed: return "Quit Game failed";
     default: return "";
     }
 }
@@ -120,7 +120,7 @@ void draw(const vise_draw_api_v1* draw) noexcept {
     if (progress) { draw_progress(draw, current_notice); return; }
     const char* message = current_notice == Message::SaveUnavailable
         ? "Save and Quit could not be verified\nThe game was not closed."
-        : "Quit failed\nThe game is still running.";
+        : "Quit Game failed\nThe game is still running.";
     const auto text = vise::view(message);
     float width = 0, height = 0;
     draw->measure_text(draw->ctx, text, 1.0f, &width, &height);

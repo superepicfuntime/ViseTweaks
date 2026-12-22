@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+## 0.1.3
+
 - Uses upstream stock pause icons, including Quit, without fork-specific icon capabilities. Stock VISE remains supported; the fork is optional for explicit row ordering and direct pause-save.
+- Renamed the native Quit pause row to Quit Game; the `quit` configuration key is unchanged.
+- Fixed native pause-row routing after using the stock Save screen without closing Pause; requires VISE fork 0.9.6 or later.
 
 ## 0.1.2
 

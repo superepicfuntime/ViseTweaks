@@ -108,7 +108,7 @@ void poll_pause_save() {
 
 int32_t VISE_CALL quit_selection(void*, vise_handle_t) noexcept {
     if (!config::current().quit || quitting.load()) return 1;
-    shared::log(VISE_LOG_INFO, "ViseTweaks: Quit selected");
+    shared::log(VISE_LOG_INFO, "ViseTweaks: Quit Game selected");
     release_save_ui();
     {
         std::lock_guard lock(pause_mutex);

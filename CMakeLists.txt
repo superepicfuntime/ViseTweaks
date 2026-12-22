@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(ViseTweaks VERSION 0.1.2
+project(ViseTweaks VERSION 0.1.3
     DESCRIPTION "Native pause-menu and controller tweaks for GTA VI"
     HOMEPAGE_URL "https://github.com/superepicfuntime/ViseTweaks"
     LANGUAGES CXX)
